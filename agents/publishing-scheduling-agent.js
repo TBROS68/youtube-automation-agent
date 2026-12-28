@@ -13,7 +13,7 @@ class PublishingSchedulingAgent {
     this.logger = new Logger('PublishingScheduling');
     this.youtube = null;
     this.publishQueue = [];
-    this.uploadsInProgress = new Set();
+    this.publishesInProgress = new Set();
   }
 
   async initialize() {
@@ -89,17 +89,28 @@ class PublishingSchedulingAgent {
         throw new Error(`Content not found in queue: ${contentId}`);
       }
       
-      // An entry that already has a YouTube ID was uploaded, but saving that to the
-      // database failed. Only the save is repeated, so the video is not uploaded twice.
-      if (!scheduleEntry.youtubeId) {
-        await this.uploadEntry(scheduleEntry);
+      // A large upload can outlast the 15 minutes between queue runs
+      if (this.publishesInProgress.has(scheduleEntry.id)) {
+        throw new Error(`Publish already in progress: ${contentId}`);
       }
       
-      // Update database
-      await this.db.updateScheduleEntry(scheduleEntry);
-      
-      // Remove from queue
-      this.publishQueue = this.publishQueue.filter(entry => entry.id !== scheduleEntry.id);
+      // Held until the entry is saved and out of the queue, so no other run picks it up
+      this.publishesInProgress.add(scheduleEntry.id);
+      try {
+        // An entry that already has a YouTube ID was uploaded, but saving that to the
+        // database failed. Only the save is repeated, so the video is not uploaded twice.
+        if (!scheduleEntry.youtubeId) {
+          await this.uploadEntry(scheduleEntry);
+        }
+        
+        // Update database
+        await this.db.updateScheduleEntry(scheduleEntry);
+        
+        // Remove from queue
+        this.publishQueue = this.publishQueue.filter(entry => entry.id !== scheduleEntry.id);
+      } finally {
+        this.publishesInProgress.delete(scheduleEntry.id);
+      }
       
       this.logger.success(`Content published: ${scheduleEntry.youtubeUrl}`);
       return scheduleEntry;
@@ -110,23 +121,13 @@ class PublishingSchedulingAgent {
   }
 
   async uploadEntry(scheduleEntry) {
-    // A large upload can outlast the 15 minutes between queue runs
-    if (this.uploadsInProgress.has(scheduleEntry.id)) {
-      throw new Error(`Upload already in progress: ${scheduleEntry.productionId}`);
-    }
+    const uploadResult = await this.uploadToYouTube(scheduleEntry);
     
-    this.uploadsInProgress.add(scheduleEntry.id);
-    try {
-      const uploadResult = await this.uploadToYouTube(scheduleEntry);
-      
-      scheduleEntry.status = 'published';
-      scheduleEntry.publishedAt = new Date().toISOString();
-      scheduleEntry.youtubeId = uploadResult.id;
-      scheduleEntry.youtubeUrl = `https://www.youtube.com/watch?v=${uploadResult.id}`;
-      scheduleEntry.error = null;
-    } finally {
-      this.uploadsInProgress.delete(scheduleEntry.id);
-    }
+    scheduleEntry.status = 'published';
+    scheduleEntry.publishedAt = new Date().toISOString();
+    scheduleEntry.youtubeId = uploadResult.id;
+    scheduleEntry.youtubeUrl = `https://www.youtube.com/watch?v=${uploadResult.id}`;
+    scheduleEntry.error = null;
   }
 
   getPrivacyStatus() {
@@ -316,7 +317,7 @@ class PublishingSchedulingAgent {
   }
 
   isWaitingToPublish(entry) {
-    if (this.uploadsInProgress.has(entry.id)) {
+    if (this.publishesInProgress.has(entry.id)) {
       return false;
     }
     // A published entry still in the queue was uploaded but not saved

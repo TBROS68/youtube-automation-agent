@@ -281,6 +281,24 @@ test('overlapping queue runs upload a video once', async () => {
   assert.deepEqual(rows.map(row => row.status), ['published', 'published']);
 });
 
+test('a queue run during the save of an upload leaves that video alone', async () => {
+  const agent = await startAgent();
+  await agent.scheduleContent(production({ path: writeVideo().path }));
+  const update = agent.db.updateScheduleEntry.bind(agent.db);
+  let saves = 0;
+  let overlappingCount;
+  agent.db.updateScheduleEntry = async entry => {
+    if (++saves === 1) overlappingCount = await agent.processPublishQueue();
+    await update(entry);
+  };
+  
+  assert.equal(await agent.processPublishQueue(), 1);
+  
+  assert.equal(overlappingCount, 0);
+  assert.equal(saves, 1);
+  assert.equal(uploads.length, 1);
+});
+
 test('a failed database save after the upload does not upload again', async () => {
   const agent = await startAgent();
   await agent.scheduleContent(production({ path: writeVideo().path }));
