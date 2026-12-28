@@ -4,6 +4,7 @@ const { google } = require('googleapis');
 const inquirer = require('inquirer');
 const chalk = require('chalk');
 const { Logger } = require('./logger');
+const { MODEL_CHOICES, DEFAULT_MODEL } = require('./ai-service');
 
 class CredentialManager {
   constructor() {
@@ -170,13 +171,8 @@ class CredentialManager {
         type: 'list',
         name: 'model',
         message: 'Select your preferred model:',
-        choices: [
-          'gpt-4-turbo-preview',
-          'gpt-4',
-          'gpt-3.5-turbo',
-          'gpt-3.5-turbo-16k'
-        ],
-        default: 'gpt-4-turbo-preview'
+        choices: MODEL_CHOICES,
+        default: DEFAULT_MODEL
       }
     ]);
 
@@ -427,13 +423,10 @@ class CredentialManager {
     // Test OpenAI API
     if (this.credentials.openai) {
       try {
-        const { Configuration, OpenAIApi } = require('openai');
-        const configuration = new Configuration({
-          apiKey: this.credentials.openai.apiKey,
-        });
-        const openai = new OpenAIApi(configuration);
+        const OpenAI = require('openai');
+        const openai = new OpenAI({ apiKey: this.credentials.openai.apiKey });
         
-        await openai.listModels();
+        await openai.models.list();
         results.openai = true;
         console.log(chalk.green('✅ OpenAI API connection successful'));
       } catch (error) {
@@ -477,8 +470,8 @@ class CredentialManager {
         name: 'service',
         message: 'Select your preferred AI service:',
         choices: [
-          { name: 'OpenAI (GPT-4/GPT-3.5)', value: 'openai' },
-          { name: 'Google Gemini', value: 'gemini' },
+          { name: 'OpenAI (writes the scripts)', value: 'openai' },
+          { name: 'Google Gemini (not used for scripts yet)', value: 'gemini' },
           { name: 'Both (OpenAI primary)', value: 'both' }
         ]
       }

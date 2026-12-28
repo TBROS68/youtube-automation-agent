@@ -19,13 +19,14 @@ This system runs 24/7 to:
 ### 🤖 AI Provider Options
 
 1. **OpenAI (Recommended)**
-   - GPT-4 for intelligent content generation
+   - GPT-6.2 Sol writes each video script (set `OPENAI_MODEL` to change it)
    - DALL-E 3 for stunning thumbnails
    - Whisper for speech processing
    - **Cost**: ~$0.10-0.30 per video
    - **Best for**: Professional creators wanting highest quality
 
 2. **Google Gemini (Budget-Friendly)**
+   - Not used for script writing yet; scripts need an OpenAI key
    - Free tier: 60 requests/minute
    - Can generate multiple videos daily at no cost
    - **Cost**: FREE for most users
