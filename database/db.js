@@ -206,6 +206,7 @@ class Database {
   async insertDefaultSettings() {
     const defaultSettings = [
       ['daily_content_enabled', 'true', 'Enable daily content generation'],
+      ['auto_generate', 'false', 'Make and schedule a video every morning. Uses the configured AI, so it is off until turned on'],
       ['auto_publish_enabled', 'true', 'Enable automatic publishing'],
       ['analytics_enabled', 'true', 'Enable analytics collection'],
       ['optimization_enabled', 'true', 'Enable automatic optimization'],
@@ -251,6 +252,13 @@ class Database {
   async getContentHistory() {
     const rows = await this.getAllRows('SELECT * FROM content_history ORDER BY publish_date DESC');
     return rows;
+  }
+
+  async getRecentTopics(limit) {
+    const rows = await this.getAllRows(
+      'SELECT topic FROM content_strategies ORDER BY created_at DESC, rowid DESC LIMIT ?', [limit]
+    );
+    return rows.map(row => row.topic);
   }
 
   // Script methods
@@ -361,11 +369,27 @@ class Database {
     const rows = await this.getAllRows(
       'SELECT * FROM productions ORDER BY priority DESC, created_at ASC'
     );
-    return rows.map(row => ({
+    return rows.map(row => this.parseProduction(row));
+  }
+
+  parseProduction(row) {
+    return {
       ...row,
       assets: JSON.parse(row.assets || '{}'),
       timeline: JSON.parse(row.timeline || '{}')
-    }));
+    };
+  }
+
+  async getRecentProductions(limit = 50) {
+    const rows = await this.getAllRows(
+      'SELECT * FROM productions ORDER BY created_at DESC, rowid DESC LIMIT ?', [limit]
+    );
+    return rows.map(row => this.parseProduction(row));
+  }
+
+  async getProduction(id) {
+    const row = await this.getRow('SELECT * FROM productions WHERE id = ?', [id]);
+    return row ? this.parseProduction(row) : null;
   }
 
   // Publishing methods
@@ -417,8 +441,12 @@ class Database {
        ORDER BY publish_time ASC`
     );
     
-    // Same shape as the entries that the publishing agent creates
-    return rows.map(row => ({
+    return rows.map(row => this.parseScheduleEntry(row));
+  }
+
+  // Same shape as the entries that the publishing agent creates
+  parseScheduleEntry(row) {
+    return {
       id: row.id,
       productionId: row.production_id,
       title: row.title,
@@ -431,7 +459,20 @@ class Database {
       publishedAt: row.published_at,
       error: row.error_message,
       createdAt: row.created_at
-    }));
+    };
+  }
+
+  async getScheduleEntry(id) {
+    const row = await this.getRow('SELECT * FROM publish_schedule WHERE id = ?', [id]);
+    return row ? this.parseScheduleEntry(row) : null;
+  }
+
+  // Entries in every state, newest publish time first
+  async getScheduleHistory(limit = 50) {
+    const rows = await this.getAllRows(
+      'SELECT * FROM publish_schedule ORDER BY publish_time DESC LIMIT ?', [limit]
+    );
+    return rows.map(row => this.parseScheduleEntry(row));
   }
 
   async getUpcomingSchedule(days = 7) {

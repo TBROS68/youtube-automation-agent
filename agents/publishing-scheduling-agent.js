@@ -49,7 +49,7 @@ class PublishingSchedulingAgent {
     }
   }
 
-  async scheduleContent(productionData) {
+  async scheduleContent(productionData, { privacyStatus } = {}) {
     try {
       this.logger.info(`Scheduling content: ${productionData.id}`);
       
@@ -63,7 +63,8 @@ class PublishingSchedulingAgent {
           seo: productionData.seo,
           thumbnail: productionData.assets.thumbnail,
           video: productionData.assets.finalVideo,
-          captions: productionData.assets.captions
+          captions: productionData.assets.captions,
+          privacyStatus: PRIVACY_STATUSES.includes(privacyStatus) ? privacyStatus : undefined
         },
         createdAt: new Date().toISOString()
       };
@@ -168,7 +169,7 @@ class PublishingSchedulingAgent {
       status: {
         // No publishAt: the queue uploads once the publish time has passed, and
         // YouTube makes a private video public at once if publishAt is in the past.
-        privacyStatus: this.getPrivacyStatus(),
+        privacyStatus: metadata.privacyStatus || this.getPrivacyStatus(),
         selfDeclaredMadeForKids: false
       }
     };
@@ -189,7 +190,7 @@ class PublishingSchedulingAgent {
     
     // Upload captions
     if (metadata.captions && metadata.captions.path) {
-      await this.uploadCaptions(videoId, metadata.captions.path);
+      await this.uploadCaptions(videoId, metadata.captions.path, metadata.captions.language);
     }
     
     return videoUpload.data;
@@ -262,7 +263,7 @@ class PublishingSchedulingAgent {
     }
   }
 
-  async uploadCaptions(videoId, captionsPath) {
+  async uploadCaptions(videoId, captionsPath, language = 'en') {
     try {
       const captionsContent = await fs.readFile(captionsPath, 'utf8');
       
@@ -271,8 +272,8 @@ class PublishingSchedulingAgent {
         requestBody: {
           snippet: {
             videoId: videoId,
-            language: 'en',
-            name: 'English Captions',
+            language,
+            name: '',
             isDraft: false
           }
         },
@@ -450,6 +451,35 @@ class PublishingSchedulingAgent {
     }
     
     return null; // No better time found
+  }
+
+  // Loads a failed or cancelled entry back into the queue, so it can be used again
+  async findEntry(id) {
+    const queued = this.publishQueue.find(entry => entry.id === id);
+    if (queued) return queued;
+    const stored = await this.db.getScheduleEntry(id);
+    if (!stored) throw Object.assign(new Error('That video is not in the publishing list'), { status: 404 });
+    if (stored.status === 'published') {
+      throw Object.assign(new Error('That video is already on YouTube'), { status: 409 });
+    }
+    this.publishQueue.push(stored);
+    return stored;
+  }
+
+  /** status: "scheduled", "paused" or "cancelled". publishTime is optional. */
+  async changeEntry(id, { status, publishTime }) {
+    const entry = await this.findEntry(id);
+    if (this.publishesInProgress.has(id) || entry.youtubeId) {
+      throw Object.assign(new Error('That video is already being uploaded'), { status: 409 });
+    }
+    entry.status = status;
+    if (status === 'scheduled') entry.error = null;
+    if (publishTime) entry.publishTime = publishTime;
+    await this.db.updateScheduleEntry(entry);
+    if (status === 'cancelled') {
+      this.publishQueue = this.publishQueue.filter(item => item.id !== id);
+    }
+    return entry;
   }
 
   async createPublishingReport() {

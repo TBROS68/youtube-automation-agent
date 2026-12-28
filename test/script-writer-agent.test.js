@@ -1,3 +1,6 @@
+// The agent must not pick up an AI signed in on this computer
+process.env.AI_PROVIDER = 'openai';
+
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -115,7 +118,7 @@ test('the model is told not to invent facts', async () => {
 test('a missing or placeholder key gives a clear error and calls nothing', async () => {
   for (const credentials of [{}, { openai: { apiKey: 'YOUR_OPENAI_API_KEY' } }, { gemini: { apiKey: 'g' } }]) {
     const { agent, saved } = createAgent(credentials);
-    await assert.rejects(agent.generateScript(strategyFor('Volcanoes')), /No OpenAI API key is set.*OPENAI_API_KEY/);
+    await assert.rejects(agent.generateScript(strategyFor('Volcanoes')), /No AI is set up.*OPENAI_API_KEY/);
     assert.strictEqual(saved.length, 0);
   }
   assert.strictEqual(requests.length, 0);

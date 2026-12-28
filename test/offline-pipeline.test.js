@@ -26,9 +26,9 @@ function freshCopy(t) {
 
 // Keep the developer's own keys out of the test processes
 function cleanEnv(extra = {}) {
-  const env = { ...process.env, ...extra };
+  const env = { ...process.env, AI_PROVIDER: 'openai', ...extra };
   for (const name of Object.keys(env)) {
-    if (/^(OPENAI|REPLICATE|ELEVENLABS|AZURE|GEMINI)_|^NODE_TEST_CONTEXT$/.test(name)) delete env[name];
+    if (/^(OPENAI|ANTHROPIC|LLM|REPLICATE|ELEVENLABS|AZURE|GEMINI)_|^NODE_TEST_CONTEXT$/.test(name)) delete env[name];
   }
   return env;
 }
@@ -43,7 +43,7 @@ function runDaily(dir, mode = '') {
   return { output, ...JSON.parse(output.match(/^RESULT (.*)$/m)[1]) };
 }
 
-test('starts without credentials, reports them, and generates once', async (t) => {
+test('starts without credentials, reports them, and refuses to generate without an AI', async (t) => {
   const dir = freshCopy(t);
   const port = 20000 + Math.floor(Math.random() * 20000);
   const server = spawn(process.execPath, ['-r', BLOCK_NETWORK, path.join(dir, 'index.js')], {
@@ -76,10 +76,9 @@ test('starts without credentials, reports them, and generates once', async (t) =
     body: JSON.stringify({ topic: 'Sourdough bread' })
   });
   const body = await response.json();
-  assert.strictEqual(response.status, 200, JSON.stringify(body));
-  assert.match(body.result.contentId, /^prod_/);
-  assert.strictEqual(body.result.simulated, true);
-  assert.doesNotMatch(output, /\[ERROR\]|BLOCKED NETWORK/);
+  assert.strictEqual(response.status, 500);
+  assert.match(body.error, /No AI is set up/);
+  assert.doesNotMatch(output, /BLOCKED NETWORK/);
 });
 
 test('daily run without keys records success and queues no placeholder', (t) => {

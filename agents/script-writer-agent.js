@@ -1,12 +1,11 @@
 const { Logger } = require('../utils/logger');
 const { AIService } = require('../utils/ai-service');
+const { LANGUAGES, normalizeLanguage } = require('../utils/language');
+const { normalizeFormat, targetWords } = require('../utils/video-formats');
 
-const WORDS_PER_MINUTE = 150;
-
-// OpenAI's text-to-speech endpoint rejects longer input, so the target length
-// below keeps the narration under it.
+// OpenAI's text-to-speech endpoint rejects longer input. The target lengths in
+// utils/video-formats.js keep the narration under it.
 const TTS_CHARACTER_LIMIT = 4096;
-const TARGET_WORDS = '450 to 550';
 
 const SYSTEM_PROMPT = `You write narration scripts for YouTube videos. A text-to-speech voice reads your words aloud exactly as written.
 
@@ -23,7 +22,8 @@ Writing rules:
 - Write only words to be spoken: no markdown, emoji, bullet characters, stage directions or bracketed placeholders.
 - Put on-screen ideas in "visuals", never in the narration.
 - Do not mention other videos on the channel, because you do not know what exists.
-- Keep the whole script to ${TARGET_WORDS} words of narration.`;
+- Write every field in the language the request names, the way a native speaker would say it.
+- Keep the whole script within the word range the request gives. Count every spoken field.`;
 
 const text = description => ({ type: 'string', description });
 const object = properties => ({
@@ -43,7 +43,7 @@ const SCRIPT_SCHEMA = object({
   }),
   sections: {
     type: 'array',
-    description: 'Three to six main sections, in order',
+    description: 'Main sections, in order: one to three for a script under 250 words, otherwise three to six',
     items: object({
       title: text('Specific section heading, under 60 characters'),
       narration: text('The spoken words for this section'),
@@ -80,8 +80,8 @@ class ScriptWriterAgent {
 
   async initialize() {
     this.logger.info('Initializing Script Writer Agent...');
-    if (!this.ai.isConfigured()) {
-      this.logger.warn('No OpenAI API key is set. Scripts cannot be generated until one is added.');
+    if (!(await this.ai.status()).ready) {
+      this.logger.warn('No AI is set up. Scripts cannot be generated until one is added.');
     }
     return true;
   }
@@ -142,8 +142,12 @@ class ScriptWriterAgent {
   }
 
   buildPrompt(strategy, format) {
+    const language = normalizeLanguage(strategy.language);
+    const words = targetWords(strategy.format, language);
     const lines = [
       `Topic: ${strategy.topic}`,
+      `Language: ${LANGUAGES[language].name}`,
+      `Length: ${words.min} to ${words.max} words separated by spaces`,
       `Suggested angle: ${strategy.angle || 'none'}`,
       `Audience: ${strategy.targetAudience || 'general audience'}`,
       `Format: ${strategy.contentType || 'Explainer'}. ${format.guidance}`,
@@ -153,8 +157,9 @@ class ScriptWriterAgent {
     if (strategy.keywords?.length) {
       lines.push(`Keywords to use where they fit naturally: ${strategy.keywords.join(', ')}`);
     }
-    if (process.env.CHANNEL_NAME) {
-      lines.push(`Channel name: ${process.env.CHANNEL_NAME}`);
+    const channelName = strategy.channelName || process.env.CHANNEL_NAME;
+    if (channelName) {
+      lines.push(`Channel name: ${channelName}`);
     }
 
     return lines.join('\n');
@@ -167,6 +172,8 @@ class ScriptWriterAgent {
     }
 
     const { introduction, conclusion, callToAction } = data;
+    const language = normalizeLanguage(strategy.language);
+    const seconds = spokenText => this.estimateSeconds(spokenText, language);
 
     const sections = data.sections.map(section => ({
       type: 'content',
@@ -174,7 +181,7 @@ class ScriptWriterAgent {
       // Blank lines would split a caption in the SRT file.
       content: section.narration.trim().replace(/\s*\n\s*/g, '\n'),
       visuals: section.visuals,
-      duration: this.estimateSeconds(section.narration)
+      duration: seconds(section.narration)
     }));
 
     const introText = Object.values(introduction).join(' ');
@@ -183,21 +190,24 @@ class ScriptWriterAgent {
     const sectionsDuration = sections.reduce((total, section) => total + section.duration, 0);
     const totalDuration = sectionsDuration
       + [data.hook, introText, closingText, ctaText]
-        .reduce((total, part) => total + this.estimateSeconds(part), 0);
+        .reduce((total, part) => total + seconds(part), 0);
 
     const script = {
       title: data.title.trim(),
-      hook: { text: data.hook, duration: this.estimateSeconds(data.hook) },
+      hook: { text: data.hook, duration: seconds(data.hook) },
       introduction: {
         ...introduction,
         // Read by the narration step. Left empty because the channel's experience is not known.
         credibility: '',
-        duration: this.estimateSeconds(introText)
+        duration: seconds(introText)
       },
       mainContent: { sections, totalDuration: sectionsDuration },
-      conclusion: { ...conclusion, duration: this.estimateSeconds(closingText) },
-      callToAction: { ...callToAction, duration: this.estimateSeconds(ctaText) },
+      conclusion: { ...conclusion, duration: seconds(closingText) },
+      callToAction: { ...callToAction, duration: seconds(ctaText) },
       duration: this.formatDuration(totalDuration),
+      durationSeconds: totalDuration,
+      language,
+      format: normalizeFormat(strategy.format),
       tone: format.tone,
       pacing: format.pacing,
       keywords: strategy.keywords || [],
@@ -262,9 +272,9 @@ class ScriptWriterAgent {
     return parts.join('\n\n') + '\n';
   }
 
-  estimateSeconds(spokenText) {
+  estimateSeconds(spokenText, language) {
     const words = spokenText.split(/\s+/).filter(Boolean).length;
-    return Math.ceil((words / WORDS_PER_MINUTE) * 60);
+    return Math.ceil(words / LANGUAGES[normalizeLanguage(language)].wordsPerSecond);
   }
 
   formatDuration(seconds) {

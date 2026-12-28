@@ -1,10 +1,13 @@
 const cron = require('node-cron');
 const { Logger } = require('../utils/logger');
+const { ContentPipeline } = require('../utils/content-pipeline');
+const { getChannelSettings } = require('../utils/channel-settings');
 
 class DailyAutomation {
-  constructor(agents, database) {
+  constructor(agents, database, pipeline = new ContentPipeline(agents, database)) {
     this.agents = agents;
     this.db = database;
+    this.pipeline = pipeline;
     this.logger = new Logger('DailyAutomation');
     this.scheduledTasks = new Map();
     this.isEnabled = true;
@@ -26,7 +29,7 @@ class DailyAutomation {
     // Daily content generation at 6:00 AM
     this.scheduledTasks.set('daily-content-generation', 
       cron.schedule('0 6 * * *', async () => {
-        if (this.isEnabled) {
+        if (this.isEnabled && (await getChannelSettings(this.db)).autoGenerate) {
           await this.runDailyContentGeneration();
         }
       }, { scheduled: false })
@@ -98,49 +101,18 @@ class DailyAutomation {
         return;
       }
 
-      // Generate content strategy
-      const strategy = await this.agents.strategy.generateContentStrategy();
-      this.logger.info(`Generated strategy: ${strategy.topic}`);
-
-      // Generate script
-      const script = await this.agents.scriptWriter.generateScript(strategy);
-      this.logger.info(`Generated script: ${script.title}`);
-
-      // Generate thumbnail
-      const thumbnail = await this.agents.thumbnailDesigner.generateThumbnail(script);
-      this.logger.info('Generated thumbnail');
-
-      // Optimize SEO
-      const seoData = await this.agents.seoOptimizer.optimize(script, strategy);
-      this.logger.info('Completed SEO optimization');
-
-      // Process through production
-      const productionData = await this.agents.production.processContent({
-        strategy,
-        script,
-        thumbnail,
-        seo: seoData
-      });
-      this.logger.info(`Production completed: ${productionData.id}`);
-
-      // Schedule for publishing. Placeholder videos must never reach the channel.
-      const simulated = Boolean(productionData.assets.finalVideo.simulated);
-      if (simulated) {
-        this.logger.warn('Not scheduled: only a placeholder video was made. See the warnings above.');
-      } else {
-        await this.agents.publishing.scheduleContent(productionData);
-        this.logger.info('Content scheduled for publishing');
-      }
+      const { production, strategy, simulated } = await this.pipeline.run({ schedule: true });
+      await this.db.setSetting('last_content_generation', new Date().toISOString());
 
       timer.end();
       this.logger.success('Daily content generation completed successfully');
 
       // Log the event
       await this.logAutomationEvent('daily_content_generation', 'success', {
-        contentId: productionData.id,
+        contentId: production.id,
         topic: strategy.topic,
         simulated,
-        scheduledFor: simulated ? null : productionData.scheduledPublishTime
+        scheduledFor: simulated ? null : production.scheduledPublishTime
       });
 
     } catch (error) {
@@ -172,7 +144,9 @@ class DailyAutomation {
     if (lastGeneration) {
       const lastDate = new Date(lastGeneration);
       const today = new Date();
-      const daysSinceLastGeneration = Math.floor((today - lastDate) / (1000 * 60 * 60 * 24));
+      // Calendar days: a run that ended at 6:20 must not hold back the next 6:00 run
+      const midnight = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const daysSinceLastGeneration = Math.round((midnight(today) - midnight(lastDate)) / (1000 * 60 * 60 * 24));
       
       switch (frequency) {
         case 'daily':

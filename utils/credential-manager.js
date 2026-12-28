@@ -388,13 +388,13 @@ class CredentialManager {
       missing.push({
         name: 'YouTube API client',
         effect: 'videos cannot be published and trends are not read',
-        fix: 'add youtube.client_id and youtube.client_secret to config/credentials.json, or run: npm run credentials:setup'
+        fix: 'open the dashboard and choose "Kết nối YouTube", or run: npm run credentials:setup'
       });
     } else if (!this.tokens.youtube) {
       missing.push({
         name: 'YouTube sign-in',
         effect: 'videos cannot be published and trends are not read',
-        fix: 'sign in with: node modern-auth.js'
+        fix: 'open the dashboard and choose "Kết nối YouTube"'
       });
     }
 
@@ -403,9 +403,9 @@ class CredentialManager {
       missing.push({
         name: 'OPENAI_API_KEY',
         effect: hasNarration
-          ? 'images are placeholders'
-          : 'images and narration are placeholders, so no real video is made',
-        fix: 'set OPENAI_API_KEY in .env'
+          ? 'slideshow images are placeholders'
+          : 'the slideshow fallback cannot make a real video. Videos made in LumReels do not need this key',
+        fix: 'optional: set OPENAI_API_KEY in .env'
       });
     }
 

@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
 const OpenAI = require('openai');
 const { Logger } = require('./logger');
 
@@ -24,14 +27,77 @@ const PLACEHOLDER_KEYS = [
 // Includes the model's reasoning tokens as well as the text it returns.
 const MAX_COMPLETION_TOKENS = 16000;
 
+const STUDIO_DIRECTORY = path.join(__dirname, '..', 'studio');
+const STUDIO_MAX_TOKENS = 8000;
+
+// Describes where an answer does not match the schema, or returns null when it does.
+// OpenAI enforces the schema itself; other providers only see it in the prompt.
+function schemaProblem(value, schema, at = 'answer') {
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return `${at} is not an object`;
+    for (const key of schema.required || []) {
+      const problem = schemaProblem(value[key], schema.properties[key], `${at}.${key}`);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value)) return `${at} is not a list`;
+    for (const [index, item] of value.entries()) {
+      const problem = schemaProblem(item, schema.items, `${at}[${index}]`);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  return typeof value === schema.type ? null : `${at} is not a ${schema.type}`;
+}
+
+// The JSON object in a reply that may be wrapped in a code fence or a sentence
+function extractJSON(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('no JSON object');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
 /**
- * Text generation through OpenAI. Settings are read on each call, so a key
- * added after the agents are created is picked up.
+ * Text generation. Uses OpenAI when it has a key, otherwise the AI chosen in LumReels
+ * (Anthropic, Claude Code, OpenRouter, Gemini, Ollama...). AI_PROVIDER=openai or studio
+ * forces one of them. Settings are read on each call, so changes apply without a restart.
  */
 class AIService {
   constructor(credentialManager) {
     this.credentialManager = credentialManager;
     this.logger = new Logger('AIService');
+  }
+
+  getProvider() {
+    const wanted = (process.env.AI_PROVIDER || 'auto').trim().toLowerCase();
+    if (wanted === 'openai' || wanted === 'studio') return wanted;
+    return this.getApiKey() ? 'openai' : 'studio';
+  }
+
+  // The part of LumReels that calls its configured AI, or null when LumReels is not installed
+  async loadStudioAI() {
+    if (!fs.existsSync(path.join(STUDIO_DIRECTORY, 'node_modules'))) return null;
+    const load = file => import(pathToFileURL(path.join(STUDIO_DIRECTORY, file)).href);
+    const [config, text, llm] = await Promise.all([
+      load('generator/config.mjs'), load('edit/llm-text.mjs'), load('generator/llm.mjs')
+    ]);
+    // Picks up a key saved on the LumReels settings screen since the last call
+    config.applyKeyPriority();
+    return { ...text, providerConfig: llm.providerConfig };
+  }
+
+  // { ready, label } for the AI that would be used now
+  async status() {
+    if (this.getProvider() === 'openai') {
+      return { ready: this.isConfigured(), label: 'OpenAI' };
+    }
+    const studio = await this.loadStudioAI();
+    const engine = studio && studio.textEngine();
+    if (!engine) return { ready: false, label: null };
+    return { ready: true, label: engine === 'cli' ? 'Claude Code' : studio.providerConfig().label };
   }
 
   getApiKey() {
@@ -66,13 +132,46 @@ class AIService {
    * Ask the model for an object that matches a JSON schema.
    * Returns { data, model }.
    */
-  async generateJSON({ system, user, schemaName, schema }) {
+  async generateJSON(request) {
+    if (this.getProvider() === 'studio') {
+      const studio = await this.loadStudioAI();
+      if (studio && studio.textEngine()) return this.generateWithStudio(studio, request);
+    }
+    return this.generateWithOpenAI(request);
+  }
+
+  async generateWithStudio(studio, { system, user, schema }) {
+    const prompt = [
+      system,
+      user,
+      'Answer with one JSON object and nothing else: no code fence, no comment. It must match this JSON schema:',
+      JSON.stringify(schema)
+    ].join('\n\n');
+
+    let problem;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = await studio.callText(
+        problem ? `${prompt}\n\nYour previous answer was rejected: ${problem}. Send the corrected JSON.` : prompt,
+        { maxTokens: STUDIO_MAX_TOKENS, log: message => this.logger.info(message) }
+      );
+      try {
+        const data = extractJSON(reply.text);
+        problem = schemaProblem(data, schema);
+        if (!problem) return { data, model: reply.model };
+      } catch (error) {
+        problem = 'it is not valid JSON';
+      }
+    }
+    throw new Error(`The AI model did not return a usable answer: ${problem}`);
+  }
+
+  async generateWithOpenAI({ system, user, schemaName, schema }) {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       throw new Error(
-        'No OpenAI API key is set, so the script cannot be written. ' +
-        'Run "npm run credentials:setup" and choose OpenAI, or set the OPENAI_API_KEY environment variable. ' +
-        'A Gemini key is not used for scripts yet.'
+        'No AI is set up: LumReels has none configured and no OpenAI API key is set. ' +
+        'Open the video studio, choose "Kiểm tra máy" and add a key or sign in to Claude Code, ' +
+        'or set the OPENAI_API_KEY environment variable.'
       );
     }
 
@@ -127,4 +226,4 @@ class AIService {
   }
 }
 
-module.exports = { AIService, DEFAULT_MODEL, MODEL_CHOICES };
+module.exports = { AIService, schemaProblem, extractJSON, DEFAULT_MODEL, MODEL_CHOICES };

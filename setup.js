@@ -44,10 +44,10 @@ class YouTubeAutomationSetup {
       console.log(chalk.cyan('\n📋 Next steps:'));
       console.log(chalk.white('1. Run: npm start'));
       console.log(chalk.white('2. Visit: http://localhost:3456'));
-      console.log(chalk.white('3. Your first video will be generated and scheduled within 24 hours'));
+      console.log(chalk.white('3. Connect YouTube and an AI there, then make the first video'));
       
       console.log(chalk.gray('\n═'.repeat(60)));
-      console.log(chalk.yellow('🤖 Your YouTube channel is now fully automated!'));
+      console.log(chalk.yellow('🤖 Daily video making is off until you turn it on in the channel settings.'));
 
     } catch (error) {
       console.log(chalk.red.bold('\n❌ Setup failed!'));

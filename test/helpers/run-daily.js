@@ -9,6 +9,24 @@ const fs = require('fs').promises;
   const app = new YouTubeAutomationAgent();
   if (!await app.initialize()) throw new Error('did not initialize');
 
+  const { strategy, scriptWriter, seoOptimizer } = app.agents;
+  const reply = {
+    video_topic: { topic: 'Vì sao trời xanh' },
+    video_script: {
+      title: 'Vì sao trời xanh',
+      hook: 'Trời xanh vì ánh sáng.',
+      introduction: { greeting: 'Chào bạn.', topicIntro: 'Hôm nay nói về màu trời.', valueProposition: 'Bạn sẽ hiểu lý do.' },
+      sections: [{ title: 'Tán xạ', narration: 'Ánh sáng xanh bị tán xạ nhiều hơn.', visuals: ['Bầu trời'] }],
+      conclusion: { recap: ['Ánh sáng xanh tán xạ nhiều.'], finalThought: 'Hãy nhìn lên trời.' },
+      callToAction: { subscribe: 'Đăng ký nhé.', like: 'Thích nhé.', comment: 'Bạn thấy trời màu gì?' }
+    },
+    video_metadata: { description: 'Lý do trời có màu xanh.', tags: ['trời xanh'], hashtags: ['khoahoc'] }
+  };
+  for (const agent of [strategy, scriptWriter, seoOptimizer]) {
+    agent.ai.generateJSON = async ({ schemaName }) => ({ data: reply[schemaName], model: 'stub' });
+  }
+  await app.db.setSetting('channel_niche', 'Khoa học đời thường');
+
   if (mode === 'rendered') {
     const generator = app.agents.production.aiVideoGenerator;
     generator.generateTTSAudio = async (text, output) => {
