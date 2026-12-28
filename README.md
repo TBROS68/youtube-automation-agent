@@ -184,7 +184,7 @@ GEMINI_API_KEY=your-key-here
 
 # YouTube Settings
 YOUTUBE_REGION=US
-DEFAULT_PRIVACY_STATUS=public
+DEFAULT_PRIVACY_STATUS=private  # private, unlisted or public
 
 # Content Settings
 CHANNEL_NAME=Your Channel Name

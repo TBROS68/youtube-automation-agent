@@ -386,11 +386,12 @@ class Database {
   async updateScheduleEntry(entry) {
     await this.executeQuery(
       `UPDATE publish_schedule SET 
-        status = ?, youtube_id = ?, youtube_url = ?, 
+        status = ?, publish_time = ?, youtube_id = ?, youtube_url = ?, 
         published_at = ?, error_message = ?
       WHERE id = ?`,
       [
         entry.status,
+        entry.publishTime,
         entry.youtubeId || null,
         entry.youtubeUrl || null,
         entry.publishedAt || null,
@@ -407,9 +408,20 @@ class Database {
        ORDER BY publish_time ASC`
     );
     
+    // Same shape as the entries that the publishing agent creates
     return rows.map(row => ({
-      ...row,
-      metadata: JSON.parse(row.metadata || '{}')
+      id: row.id,
+      productionId: row.production_id,
+      title: row.title,
+      publishTime: row.publish_time,
+      status: row.status,
+      priority: row.priority,
+      metadata: JSON.parse(row.metadata || '{}'),
+      youtubeId: row.youtube_id,
+      youtubeUrl: row.youtube_url,
+      publishedAt: row.published_at,
+      error: row.error_message,
+      createdAt: row.created_at
     }));
   }
 
