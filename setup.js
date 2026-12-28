@@ -114,7 +114,7 @@ LOG_LEVEL=info
 
 # YouTube Settings
 YOUTUBE_REGION=US
-DEFAULT_PRIVACY_STATUS=public
+DEFAULT_PRIVACY_STATUS=private
 
 # Content Settings
 AUTO_SHORTEN_CONTENT=true

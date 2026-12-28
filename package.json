@@ -15,6 +15,7 @@
     "agent:production": "node agents/production-management-agent.js",
     "agent:publishing": "node agents/publishing-scheduling-agent.js",
     "agent:analytics": "node agents/analytics-optimization-agent.js",
+    "test:publishing": "node --test tests/publishing.test.js",
     "workflow:daily": "node workflows/daily-content-pipeline.js",
     "workflow:weekly": "node workflows/weekly-strategy-review.js",
     "db:init": "node database/init.js",
