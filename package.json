@@ -18,6 +18,7 @@
     "test:publishing": "node --test tests/publishing.test.js",
     "workflow:daily": "node workflows/daily-content-pipeline.js",
     "workflow:weekly": "node workflows/weekly-strategy-review.js",
+    "test:script": "node --test test/script-writer-agent.test.js",
     "db:init": "node database/init.js",
     "test:offline": "node --test test/offline-pipeline.test.js",
     "credentials:setup": "node utils/credential-manager.js setup"
