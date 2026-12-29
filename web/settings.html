@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Cài đặt factory</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; max-width: 640px; }
+  label { display: block; margin-top: 16px; font-weight: 600; }
+  input { width: 100%; padding: 8px; box-sizing: border-box; margin-top: 4px; }
+  button { margin-top: 20px; padding: 8px 16px; }
+  .hint { color: #555; font-size: 14px; }
+  nav a { margin-right: 12px; }
+</style>
+</head>
+<body>
+<nav><a href="/factory/accounts">Tài khoản</a><a href="/factory/approval">Hàng chờ duyệt</a><a href="/factory/settings">Cài đặt</a></nav>
+<h1>Cài đặt</h1>
+<p class="hint">Lưu vào file <code>.env</code> trên máy này (không đưa lên git). Khoá đã lưu chỉ hiện 4 ký tự cuối.</p>
+<form id="f">
+  <label>ZERNIO_API_KEY <span class="hint" id="zk"></span></label>
+  <input name="zernioApiKey" type="password" autocomplete="off" placeholder="để trống = giữ nguyên">
+  <label>AliasMode local API URL</label>
+  <input name="aliasmodeApiUrl" placeholder="http://127.0.0.1:50400">
+  <label>AliasMode local API key (nếu bật trong AliasMode) <span class="hint" id="ak"></span></label>
+  <input name="aliasmodeApiKey" type="password" autocomplete="off" placeholder="để trống = giữ nguyên">
+  <button>Lưu</button>
+</form>
+<p id="msg"></p>
+<script>
+async function load() {
+  const s = await (await fetch('/factory/api/settings')).json();
+  document.getElementById('zk').textContent = s.zernioKeySet ? '(đã lưu ' + s.zernioKeyMasked + ')' : '(chưa có)';
+  document.getElementById('ak').textContent = s.aliasmodeKeySet ? '(đã lưu ' + s.aliasmodeKeyMasked + ')' : '(chưa có)';
+  document.querySelector('[name=aliasmodeApiUrl]').value = s.aliasmodeApiUrl;
+}
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = { aliasmodeApiUrl: fd.get('aliasmodeApiUrl') };
+  if (fd.get('zernioApiKey')) body.zernioApiKey = fd.get('zernioApiKey');
+  if (fd.get('aliasmodeApiKey')) body.aliasmodeApiKey = fd.get('aliasmodeApiKey');
+  const res = await fetch('/factory/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json();
+  document.getElementById('msg').textContent = res.ok ? 'Đã lưu.' : 'Lỗi: ' + out.error;
+  e.target.reset();
+  load();
+};
+load();
+</script>
+</body>
+</html>

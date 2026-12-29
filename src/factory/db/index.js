@@ -160,6 +160,10 @@ function accountFromRow(r) {
   };
 }
 
+function attemptFromRow(r) {
+  return r && { ...r, ok: r.ok === null ? null : Boolean(r.ok) };
+}
+
 function videoFromRow(r) {
   return r && { ...r, hashtags: JSON.parse(r.hashtags) };
 }
@@ -290,6 +294,27 @@ function createRepo(db) {
     },
     async deleteVideo(id) {
       return (await db.run('DELETE FROM videos WHERE id = ?', [id])).changes > 0;
+    },
+
+    async createPostAttempt(a) {
+      const id = newId('att');
+      await db.run('INSERT INTO post_attempts (id, videoId, route, startedAt) VALUES (?, ?, ?, ?)',
+        [id, a.videoId, a.route, new Date().toISOString()]);
+      return repo.getPostAttempt(id);
+    },
+    async finishPostAttempt(id, r) {
+      await db.run('UPDATE post_attempts SET finishedAt = ?, ok = ?, postUrl = ?, error = ?, screenshotPath = ? WHERE id = ?',
+        [new Date().toISOString(), r.ok ? 1 : 0, r.postUrl ?? null, r.error ?? null, r.screenshotPath ?? null, id]);
+      return repo.getPostAttempt(id);
+    },
+    async getPostAttempt(id) {
+      return attemptFromRow(await db.get('SELECT * FROM post_attempts WHERE id = ?', [id]));
+    },
+    async listPostAttempts(videoId) {
+      const rows = videoId
+        ? await db.all('SELECT * FROM post_attempts WHERE videoId = ? ORDER BY startedAt, id', [videoId])
+        : await db.all('SELECT * FROM post_attempts ORDER BY startedAt, id');
+      return rows.map(attemptFromRow);
     }
   };
   return repo;

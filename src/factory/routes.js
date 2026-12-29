@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const { openFactoryDb, createRepo } = require('./db');
 const approval = require('./approval');
+const settings = require('./settings');
 
 function createFactoryRouter(repo) {
   const router = express.Router();
@@ -52,6 +53,12 @@ function createFactoryRouter(repo) {
     if (!v || !v.mp4Path) return missing(res, 'video');
     res.sendFile(path.resolve(v.mp4Path));
   }));
+
+  const web = file => (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'web', file));
+  router.get('/settings', web('settings.html'));
+  router.get('/accounts', web('accounts.html'));
+  router.get('/api/settings', handler(async (req, res) => res.json(settings.getSettings())));
+  router.put('/api/settings', handler(async (req, res) => res.json(settings.saveSettings(req.body || {}))));
 
   return router;
 }

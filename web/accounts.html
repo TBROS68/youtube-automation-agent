@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tài khoản</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; vertical-align: top; }
+  input, select { padding: 4px; max-width: 180px; }
+  nav a { margin-right: 12px; }
+  fieldset { margin-top: 20px; }
+  fieldset label { display: inline-block; margin: 4px 8px 4px 0; }
+</style>
+</head>
+<body>
+<nav><a href="/factory/accounts">Tài khoản</a><a href="/factory/approval">Hàng chờ duyệt</a><a href="/factory/settings">Cài đặt</a></nav>
+<h1>Tài khoản</h1>
+<p id="msg"></p>
+<table>
+  <thead><tr><th>Khách</th><th>Nền tảng</th><th>Handle</th><th>Đường đăng</th><th>AliasMode profile id</th><th>Zernio account id</th><th>Bài/ngày</th><th>Đã duyệt</th><th>autoPost</th><th>Trạng thái</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<fieldset>
+  <legend>Thêm tài khoản</legend>
+  <form id="new">
+    <label>Khách <select name="clientId"></select></label>
+    <label>Tên khách mới <input name="clientName" placeholder="nếu chưa có"></label>
+    <label>Nền tảng <select name="platform"><option>tiktok</option><option>youtube</option><option>x</option></select></label>
+    <label>Handle <input name="handle" required></label>
+    <label>Đường đăng <select name="route"><option>aliasmode</option><option>zernio</option></select></label>
+    <label>AliasMode profile id <input name="aliasProfileId"></label>
+    <label>Zernio account id <input name="zernioAccountId"></label>
+    <label>Niche <input name="niche"></label>
+    <label>Bài/ngày <input name="postsPerDay" type="number" value="1" min="0"></label>
+    <label>Múi giờ <input name="timezone" value="Asia/Saigon"></label>
+    <label>Khung giờ <input name="postWindows" value="07:00-09:00,19:00-21:00"></label>
+    <button>Thêm</button>
+  </form>
+</fieldset>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const api = async (method, url, body) => {
+  const res = await fetch('/factory/api' + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error);
+  return out;
+};
+const msg = t => { document.getElementById('msg').textContent = t; };
+
+async function load() {
+  const [clients, accounts] = await Promise.all([api('GET', '/clients'), api('GET', '/accounts')]);
+  const names = Object.fromEntries(clients.map(c => [c.id, c.name]));
+  document.querySelector('[name=clientId]').innerHTML = '<option value="">(khách mới)</option>' + clients.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  document.getElementById('rows').innerHTML = accounts.map(a => `
+    <tr data-id="${esc(a.id)}">
+      <td>${esc(names[a.clientId])}</td><td>${esc(a.platform)}</td><td>${esc(a.handle)}</td>
+      <td><select data-f="route"><option${a.route === 'aliasmode' ? ' selected' : ''}>aliasmode</option><option${a.route === 'zernio' ? ' selected' : ''}>zernio</option></select></td>
+      <td><input data-f="aliasProfileId" value="${esc(a.aliasProfileId)}"></td>
+      <td><input data-f="zernioAccountId" value="${esc(a.zernioAccountId)}"></td>
+      <td>${esc(a.postsPerDay)}</td><td>${esc(a.approvedCount)}/3</td><td>${a.autoPost ? 'có' : 'chưa'}</td><td>${esc(a.status)}</td>
+      <td><button onclick="save('${esc(a.id)}')">Lưu</button></td>
+    </tr>`).join('');
+}
+
+async function save(id) {
+  const row = document.querySelector(`tr[data-id="${id}"]`);
+  const body = {};
+  for (const el of row.querySelectorAll('[data-f]')) body[el.dataset.f] = el.value.trim();
+  try { await api('PATCH', '/accounts/' + id, body); msg('Đã lưu ' + id); } catch (e) { msg('Lỗi: ' + e.message); }
+  load();
+}
+
+document.getElementById('new').onsubmit = async e => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target));
+  try {
+    let clientId = fd.clientId;
+    if (!clientId) {
+      if (!fd.clientName.trim()) throw new Error('chọn khách hoặc nhập tên khách mới');
+      clientId = (await api('POST', '/clients', { name: fd.clientName.trim() })).id;
+    }
+    await api('POST', '/accounts', {
+      clientId, platform: fd.platform, handle: fd.handle, route: fd.route,
+      aliasProfileId: fd.aliasProfileId.trim(), zernioAccountId: fd.zernioAccountId.trim(),
+      niche: fd.niche, postsPerDay: Number(fd.postsPerDay), timezone: fd.timezone,
+      postWindows: fd.postWindows.split(',').map(s => s.trim()).filter(Boolean)
+    });
+    msg('Đã thêm ' + fd.handle);
+    e.target.reset();
+  } catch (err) { msg('Lỗi: ' + err.message); }
+  load();
+};
+load();
+</script>
+</body>
+</html>
