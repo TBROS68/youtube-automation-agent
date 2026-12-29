@@ -1,4 +1,4 @@
-const { checkBlocked, screenshot, setVideoFile } = require('./common');
+const { checkBlocked, screenshot, setVideoFile, PublishUnknown } = require('./common');
 
 const UPLOAD_URL = 'https://www.youtube.com/upload';
 
@@ -13,7 +13,7 @@ const SEL = {
   link: 'a.ytcp-video-info[href*="youtu"], .ytcp-video-share-dialog a[href*="youtu"], a[href*="youtube.com/shorts/"], a[href*="youtu.be/"]'
 };
 
-async function uploadYoutube(page, video, account, { uploadUrl = UPLOAD_URL } = {}) {
+async function uploadYoutube(page, video, account, { uploadUrl = UPLOAD_URL, confirmTimeout = 10 * 60 * 1000 } = {}) {
   await page.goto(uploadUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(3000);
   await checkBlocked(page, { loginUrl: /accounts\.google\.com|\/login\b/ });
@@ -26,10 +26,17 @@ async function uploadYoutube(page, video, account, { uploadUrl = UPLOAD_URL } = 
   await page.locator(SEL.notForKids).first().click();
   for (let i = 0; i < 3; i++) await page.locator(SEL.next).first().click();
   await page.locator(SEL.public).first().click();
-  await page.locator(SEL.done).first().click();
-  const link = page.locator(SEL.link).first();
-  await link.waitFor({ timeout: 10 * 60 * 1000 });
-  return { ok: true, postUrl: await link.getAttribute('href'), screenshotPath: await screenshot(page, video, 'youtube') };
+  const done = page.locator(SEL.done).first();
+  await done.waitFor({ timeout: 60000 });
+  // From the click on, a failure is "unknown": the post may be live, so never retry automatically.
+  try {
+    await done.click();
+    const link = page.locator(SEL.link).first();
+    await link.waitFor({ timeout: confirmTimeout });
+    return { ok: true, postUrl: await link.getAttribute('href'), screenshotPath: await screenshot(page, video, 'youtube') };
+  } catch (err) {
+    throw new PublishUnknown('youtube: ' + err.message);
+  }
 }
 
 module.exports = { uploadYoutube, UPLOAD_URL };

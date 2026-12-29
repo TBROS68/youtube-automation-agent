@@ -140,5 +140,6 @@ test('same niche on two accounts gives different scripts, and scripts do not rep
   const v2 = await generateForAccount(repo, a2.id, 8, { render: fakeRender });
   const all = [...v1, ...v2].map(v => v.script);
   assert.equal(new Set(all).size, all.length, 'duplicate scripts:\n' + all.join('\n---\n'));
-  assert.notEqual(makeScript(a1, 0).script, makeScript(a2, 0).script);
+  // fixed ids: random ids could hash to the same template and make this comparison flaky
+  assert.notEqual(makeScript({ ...a1, id: 'acc_fixed_1' }, 0).script, makeScript({ ...a2, id: 'acc_fixed_2' }, 0).script);
 });

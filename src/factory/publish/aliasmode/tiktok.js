@@ -1,4 +1,4 @@
-const { checkBlocked, screenshot, setVideoFile } = require('./common');
+const { checkBlocked, screenshot, setVideoFile, PublishUnknown } = require('./common');
 
 const UPLOAD_URL = 'https://www.tiktok.com/tiktokstudio/upload';
 
@@ -11,7 +11,7 @@ const SEL = {
   confirm: 'button:has-text("Post now")'
 };
 
-async function uploadTiktok(page, video, account, { uploadUrl = UPLOAD_URL } = {}) {
+async function uploadTiktok(page, video, account, { uploadUrl = UPLOAD_URL, confirmTimeout = 120000 } = {}) {
   await page.goto(uploadUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(3000);
   await checkBlocked(page, { loginUrl: /\/login\b/ });
@@ -23,15 +23,22 @@ async function uploadTiktok(page, video, account, { uploadUrl = UPLOAD_URL } = {
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Backspace');
   await page.keyboard.insertText(video.caption || video.topic);
-  await page.locator(SEL.post).first().click({ timeout: 60000 });
-  const confirm = page.locator(SEL.confirm);
-  if (await confirm.count()) await confirm.first().click().catch(() => {});
-  // After posting TikTok Studio goes to the content list.
-  await page.waitForURL(/tiktokstudio\/content/, { timeout: 120000 });
-  const link = page.locator('a[href*="/video/"]').first();
-  const href = (await link.count()) ? await link.getAttribute('href') : null;
-  const postUrl = href ? new URL(href, page.url()).href : page.url();
-  return { ok: true, postUrl, screenshotPath: await screenshot(page, video, 'tiktok') };
+  const post = page.locator(SEL.post).first();
+  await post.waitFor({ timeout: 60000 });
+  // From the click on, a failure is "unknown": the post may be live, so never retry automatically.
+  try {
+    await post.click({ timeout: 60000 });
+    const confirm = page.locator(SEL.confirm);
+    if (await confirm.count()) await confirm.first().click().catch(() => {});
+    // After posting TikTok Studio goes to the content list.
+    await page.waitForURL(/tiktokstudio\/content/, { timeout: confirmTimeout });
+    const link = page.locator('a[href*="/video/"]').first();
+    const href = (await link.count()) ? await link.getAttribute('href') : null;
+    const postUrl = href ? new URL(href, page.url()).href : page.url();
+    return { ok: true, postUrl, screenshotPath: await screenshot(page, video, 'tiktok') };
+  } catch (err) {
+    throw new PublishUnknown('tiktok: ' + err.message);
+  }
 }
 
 module.exports = { uploadTiktok, UPLOAD_URL };

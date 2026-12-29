@@ -1,4 +1,5 @@
-const { withProfile, ProfileUnavailable } = require('./client');
+const { withProfile, ConfigError } = require('./client');
+const { PublishUnknown } = require('./common');
 const { LoggedOut, Captcha, screenshot } = require('./common');
 const { uploadTiktok } = require('./tiktok');
 const { uploadYoutube } = require('./youtube');
@@ -6,7 +7,7 @@ const { uploadX } = require('./x');
 
 const UPLOADERS = { tiktok: uploadTiktok, youtube: uploadYoutube, x: uploadX };
 
-// publish(video, account) -> { ok, postUrl, error, screenshotPath, needsLogin }
+// publish(video, account) -> { ok, postUrl, error, screenshotPath, needsLogin, unknown, configError }
 async function publishAliasmode(video, account, options = {}) {
   const uploader = UPLOADERS[account.platform];
   if (!uploader) return { ok: false, postUrl: null, error: 'unsupported platform: ' + account.platform };
@@ -26,7 +27,9 @@ async function publishAliasmode(video, account, options = {}) {
       postUrl: null,
       error: err.message,
       screenshotPath: shot,
-      needsLogin: err instanceof LoggedOut || err instanceof Captcha || err instanceof ProfileUnavailable
+      needsLogin: err instanceof LoggedOut || err instanceof Captcha,
+      unknown: err instanceof PublishUnknown,
+      configError: err instanceof ConfigError
     };
   }
 }

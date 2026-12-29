@@ -38,6 +38,7 @@ function writeSettings(values) {
     else process.env[k] = v;
   }
   fs.writeFileSync(ENV_FILE(), lines.join('\n').replace(/\n*$/, '\n'), { mode: 0o600 });
+  fs.chmodSync(ENV_FILE(), 0o600); // mode above only applies when the file is created
 }
 
 function mask(key) {

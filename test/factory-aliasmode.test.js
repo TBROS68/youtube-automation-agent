@@ -53,9 +53,9 @@ test('profile is stopped even when the task throws', async () => {
 });
 
 test('unknown profile and wrong api key fail clearly', async () => {
-  await assert.rejects(client.withProfile('nope', async () => {}), err => err instanceof client.ProfileUnavailable && /no such profile/.test(err.message));
+  await assert.rejects(client.withProfile('nope', async () => {}), err => err instanceof client.ConfigError && /not found: check aliasProfileId/.test(err.message));
   process.env.ALIASMODE_API_KEY = 'wrong';
   await assert.rejects(client.startProfile('prof_test'), /API key/);
   process.env.ALIASMODE_API_KEY = 'local-key';
-  await assert.rejects(client.startProfile(''), err => err instanceof client.ProfileUnavailable);
+  await assert.rejects(client.startProfile(''), err => err instanceof client.ConfigError && /no aliasProfileId/.test(err.message));
 });

@@ -1,4 +1,4 @@
-const { checkBlocked, screenshot, setVideoFile } = require('./common');
+const { checkBlocked, screenshot, setVideoFile, PublishUnknown } = require('./common');
 
 const UPLOAD_URL = 'https://x.com/compose/post';
 
@@ -10,7 +10,7 @@ const SEL = {
   preview: '[data-testid="attachments"] video, [data-testid="attachments"]'
 };
 
-async function uploadX(page, video, account, { uploadUrl = UPLOAD_URL } = {}) {
+async function uploadX(page, video, account, { uploadUrl = UPLOAD_URL, confirmTimeout = 120000 } = {}) {
   await page.goto(uploadUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await Promise.race([
     page.locator(SEL.text).first().waitFor({ timeout: 20000 }).catch(() => {}),
@@ -25,12 +25,17 @@ async function uploadX(page, video, account, { uploadUrl = UPLOAD_URL } = {}) {
   const button = page.locator(SEL.post).first();
   // The button stays disabled while the video uploads and is processed.
   for (let i = 0; i < 300 && !(await button.isEnabled()); i++) await page.waitForTimeout(1000);
-  await button.click({ timeout: 30000 });
-  await page.locator(SEL.text).first().waitFor({ state: 'detached', timeout: 120000 });
-  let postUrl = null;
-  const toast = page.locator('[data-testid="toast"] a[href*="/status/"]').first();
-  if (await toast.count()) postUrl = new URL(await toast.getAttribute('href'), page.url()).href;
-  return { ok: true, postUrl, screenshotPath: await screenshot(page, video, 'x') };
+  // From the click on, a failure is "unknown": the post may be live, so never retry automatically.
+  try {
+    await button.click({ timeout: 30000 });
+    await page.locator(SEL.text).first().waitFor({ state: 'detached', timeout: confirmTimeout });
+    let postUrl = null;
+    const toast = page.locator('[data-testid="toast"] a[href*="/status/"]').first();
+    if (await toast.count()) postUrl = new URL(await toast.getAttribute('href'), page.url()).href;
+    return { ok: true, postUrl, screenshotPath: await screenshot(page, video, 'x') };
+  } catch (err) {
+    throw new PublishUnknown('x: ' + err.message);
+  }
 }
 
 module.exports = { uploadX, UPLOAD_URL };

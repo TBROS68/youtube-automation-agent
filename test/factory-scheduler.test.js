@@ -117,7 +117,8 @@ test('invalid state transitions throw', () => {
   assert.throws(() => transition({ status: 'posted' }, 'scheduled'), /Invalid transition/);
   assert.throws(() => transition({ status: 'rejected' }, 'approved'), /Invalid transition/);
   assert.throws(() => transition({ status: 'scheduled' }, 'approved'), /Invalid transition/);
+  assert.equal(transition({ status: 'posting' }, 'needs_review').status, 'needs_review');
   assert.throws(() => transition({ status: 'bogus' }, 'rendered'), /Unknown video status/);
   assert.equal(transition({ status: 'approved' }, 'scheduled').status, 'scheduled');
-  assert.deepEqual(Object.keys(TRANSITIONS).sort(), ['approved', 'awaiting_approval', 'draft', 'failed', 'posted', 'posting', 'rejected', 'rendered', 'scheduled']);
+  assert.deepEqual(Object.keys(TRANSITIONS).sort(), ['approved', 'awaiting_approval', 'draft', 'failed', 'needs_review', 'posted', 'posting', 'rejected', 'rendered', 'scheduled']);
 });

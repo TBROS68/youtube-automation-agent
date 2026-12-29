@@ -11,6 +11,7 @@ const { openFactoryDb, createRepo } = require('../src/factory/db');
 const { createFactoryRouter } = require('../src/factory/routes');
 const { publish } = require('../src/factory/publish');
 const { transition } = require('../src/factory/state');
+const { fixtureMp4 } = require('./helpers/fixture-mp4');
 
 let dir, db, repo, mock, server, base, envFile;
 const savedEnv = {};
@@ -70,7 +71,7 @@ test('settings API saves keys to .env and only returns them masked', async () =>
 
 test('zernio adapter publishes through lumreels and records postUrl in PostAttempt', async () => {
   const mp4 = path.join(dir, 'clip.mp4');
-  fs.copyFileSync(findMp4(), mp4);
+  fs.copyFileSync(fixtureMp4(), mp4);
   const client = await repo.createClient({ name: 'Z' });
   const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@z', route: 'zernio', zernioAccountId: 'acc_yt_1' , postWindows: ['07:00-09:00']});
   let video = await repo.createVideo({ accountId: account.id, topic: 'factory zernio test', caption: 'factory zernio test', mp4Path: mp4 });
@@ -113,11 +114,3 @@ test('zernio failure is recorded and video becomes failed', async () => {
   assert.ok(a.error);
 });
 
-function findMp4() {
-  const jobs = path.join(__dirname, '..', 'studio', 'jobs');
-  for (const d of fs.readdirSync(jobs)) {
-    const f = path.join(jobs, d, 'out.mp4');
-    if (fs.existsSync(f)) return f;
-  }
-  throw new Error('no rendered mp4 in studio/jobs');
-}

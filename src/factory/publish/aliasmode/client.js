@@ -2,8 +2,10 @@ const { chromium } = require('playwright');
 const { loadSettings, DEFAULT_ALIASMODE_URL } = require('../../settings');
 
 class AliasmodeError extends Error {}
-// Profile could not be started or reached: treated like a logged-out profile by the worker.
+// Local API not reachable or profile failed to start: transient, retry later.
 class ProfileUnavailable extends AliasmodeError {}
+// Account setup is wrong (no profile id, unknown profile): needs a human, not a login.
+class ConfigError extends AliasmodeError {}
 
 async function api(pathname, params = {}) {
   loadSettings();
@@ -24,11 +26,12 @@ async function api(pathname, params = {}) {
 }
 
 async function startProfile(profileId) {
-  if (!profileId) throw new ProfileUnavailable('account has no aliasProfileId');
+  if (!profileId) throw new ConfigError('account has no aliasProfileId: set it on the accounts page');
   let data;
   try {
     data = await api('/api/v1/browser/start', { user_id: profileId });
   } catch (err) {
+    if (/no such profile/i.test(err.message)) throw new ConfigError(`aliasmode profile ${profileId} not found: check aliasProfileId`);
     throw err instanceof ProfileUnavailable ? err : new ProfileUnavailable(err.message);
   }
   const endpoint = data.ws?.puppeteer || (data.debug_port ? 'http://127.0.0.1:' + data.debug_port : null);
@@ -60,4 +63,4 @@ async function withProfile(profileId, fn) {
   }
 }
 
-module.exports = { withProfile, startProfile, stopProfile, isActive, AliasmodeError, ProfileUnavailable };
+module.exports = { withProfile, startProfile, stopProfile, isActive, AliasmodeError, ProfileUnavailable, ConfigError };

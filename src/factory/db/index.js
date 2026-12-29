@@ -1,3 +1,4 @@
+const { transition } = require('../state');
 const sqlite3 = require('sqlite3');
 const path = require('path');
 const fs = require('fs');
@@ -55,6 +56,14 @@ const MIGRATIONS = [
     postUrl TEXT,
     error TEXT,
     screenshotPath TEXT
+  );`,
+  // postingStartedAt: lease for a video being posted (stuck -> needs_review).
+  // factory_locks: cross-process lock, e.g. one aliasmode script at a time.
+  `ALTER TABLE videos ADD COLUMN postingStartedAt TEXT;
+  CREATE TABLE factory_locks (
+    name TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL
   );`
 ];
 
@@ -297,6 +306,28 @@ function createRepo(db) {
           JSON.stringify(v.hashtags ?? []), v.status ?? 'draft', new Date().toISOString()]);
       return repo.getVideo(id);
     },
+    // scheduled -> posting, only if still scheduled. Returns false if another worker claimed it.
+    async claimVideo(id, now = new Date()) {
+      const video = await repo.getVideo(id);
+      if (!video || video.status !== 'scheduled') return false;
+      transition(video, 'posting');
+      const r = await db.run("UPDATE videos SET status = 'posting', postingStartedAt = ? WHERE id = ? AND status = 'scheduled'", [now.toISOString(), id]);
+      return r.changes === 1;
+    },
+    // Cross-process lock. Takes it if free or expired. Returns true if this owner holds it.
+    async acquireLock(name, owner, ttlMs, now = Date.now()) {
+      await db.run(
+        `INSERT INTO factory_locks (name, owner, expiresAt) VALUES (?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET owner = excluded.owner, expiresAt = excluded.expiresAt
+         WHERE factory_locks.expiresAt <= ? OR factory_locks.owner = excluded.owner`,
+        [name, owner, now + ttlMs, now]);
+      const row = await db.get('SELECT owner FROM factory_locks WHERE name = ?', [name]);
+      return row.owner === owner;
+    },
+    async releaseLock(name, owner) {
+      await db.run('DELETE FROM factory_locks WHERE name = ? AND owner = ?', [name, owner]);
+    },
+
     async getVideo(id) {
       return videoFromRow(await db.get('SELECT * FROM videos WHERE id = ?', [id]));
     },
@@ -310,7 +341,7 @@ function createRepo(db) {
       return (await db.all(sql, params)).map(videoFromRow);
     },
     async updateVideo(id, fields) {
-      await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error']));
+      await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt']));
       if (fields.hashtags) await db.run('UPDATE videos SET hashtags = ? WHERE id = ?', [JSON.stringify(fields.hashtags), id]);
       return repo.getVideo(id);
     },

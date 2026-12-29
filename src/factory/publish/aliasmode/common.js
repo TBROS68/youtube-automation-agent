@@ -5,6 +5,8 @@ const SHOT_DIR = path.join(__dirname, '..', '..', '..', '..', 'data', 'factory',
 
 class LoggedOut extends Error {}
 class Captcha extends Error {}
+// The publish button was clicked, but the result could not be confirmed. Never retry automatically.
+class PublishUnknown extends Error {}
 
 async function screenshot(page, video, tag) {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -30,4 +32,4 @@ async function setVideoFile(page, selector, mp4Path) {
   await page.locator(selector).first().setInputFiles(mp4Path, { timeout: 60000 });
 }
 
-module.exports = { LoggedOut, Captcha, screenshot, checkBlocked, setVideoFile, SHOT_DIR };
+module.exports = { LoggedOut, Captcha, PublishUnknown, screenshot, checkBlocked, setVideoFile, SHOT_DIR };

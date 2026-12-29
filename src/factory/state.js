@@ -5,9 +5,10 @@ const TRANSITIONS = {
   awaiting_approval: ['approved', 'rejected'],
   approved: ['scheduled'],
   scheduled: ['posting'],
-  posting: ['posted', 'failed'],
+  posting: ['posted', 'failed', 'needs_review'],
   failed: ['draft', 'scheduled'],
   posted: [],
+  needs_review: ['posted', 'scheduled'],
   rejected: []
 };
 

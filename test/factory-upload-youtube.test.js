@@ -10,6 +10,7 @@ const { startFixtureSites } = require('./helpers/fixture-sites');
 const { openFactoryDb, createRepo } = require('../src/factory/db');
 const publisher = require('../src/factory/publish');
 const { transition } = require('../src/factory/state');
+const { fixtureMp4 } = require('./helpers/fixture-mp4');
 
 let mock, site, dir, db, repo;
 const saved = {};
@@ -34,14 +35,6 @@ after(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function anyMp4() {
-  const jobs = path.join(__dirname, '..', 'studio', 'jobs');
-  for (const d of fs.readdirSync(jobs)) {
-    const f = path.join(jobs, d, 'out.mp4');
-    if (fs.existsSync(f)) return f;
-  }
-  throw new Error('no mp4');
-}
 
 async function scheduled(account, fields) {
   const video = await repo.createVideo({ accountId: account.id, ...fields });
@@ -55,7 +48,7 @@ async function scheduled(account, fields) {
 test('youtube upload: attaches file, sets title, not-for-kids, public, stores postUrl + screenshot', async () => {
   const client = await repo.createClient({ name: 'T' });
   const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
-  const video = await scheduled(account, { topic: 'youtube fixture', caption: 'youtube fixture caption', mp4Path: anyMp4() });
+  const video = await scheduled(account, { topic: 'youtube fixture', caption: 'youtube fixture caption', mp4Path: fixtureMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { youtube: { uploadUrl: site.url + '/upload' } });
   assert.equal(result.ok, true, result.error);
   assert.equal(result.postUrl, 'https://youtube.com/shorts/abc123XYZ');
@@ -75,7 +68,7 @@ test('youtube upload: attaches file, sets title, not-for-kids, public, stores po
 test('youtube logged out -> needsLogin, screenshot saved, profile stopped', async () => {
   const client = await repo.createClient({ name: 'T2' });
   const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t2', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
-  const video = await scheduled(account, { topic: 'logged out', mp4Path: anyMp4() });
+  const video = await scheduled(account, { topic: 'logged out', mp4Path: fixtureMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { youtube: { uploadUrl: site.url + '/login' } });
   assert.equal(result.ok, false);
   assert.equal(result.needsLogin, true);
