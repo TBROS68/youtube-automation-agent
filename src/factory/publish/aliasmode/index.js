@@ -2,8 +2,9 @@ const { withProfile, ProfileUnavailable } = require('./client');
 const { LoggedOut, Captcha, screenshot } = require('./common');
 const { uploadTiktok } = require('./tiktok');
 const { uploadYoutube } = require('./youtube');
+const { uploadX } = require('./x');
 
-const UPLOADERS = { tiktok: uploadTiktok, youtube: uploadYoutube };
+const UPLOADERS = { tiktok: uploadTiktok, youtube: uploadYoutube, x: uploadX };
 
 // publish(video, account) -> { ok, postUrl, error, screenshotPath, needsLogin }
 async function publishAliasmode(video, account, options = {}) {
