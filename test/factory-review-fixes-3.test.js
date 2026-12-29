@@ -138,8 +138,11 @@ test('3: errors API lists needs_review, needs_login and config errors; review ac
     const review = await dueVideo(a.id);
     await repo.updateVideo(review.id, { status: 'posting', postingStartedAt: NOW.toISOString() });
     await repo.updateVideo(review.id, { status: 'needs_review', error: 'unknown result, may be live' });
-    const shot = path.join(dir, 'shot.png');
+    const { SHOT_DIR } = require('../src/factory/publish/aliasmode/common');
+    fs.mkdirSync(SHOT_DIR, { recursive: true });
+    const shot = path.join(SHOT_DIR, 'review3-' + process.pid + '.png');
     fs.writeFileSync(shot, Buffer.from('89504e470d0a1a0a', 'hex'));
+    process.on('exit', () => fs.rmSync(shot, { force: true }));
     const att = await repo.createPostAttempt({ videoId: review.id, route: 'aliasmode' });
     await repo.finishPostAttempt(att.id, { ok: false, error: 'timeout after click', screenshotPath: shot });
     const cfg = await dueVideo(a.id);

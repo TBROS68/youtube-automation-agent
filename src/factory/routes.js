@@ -5,6 +5,22 @@ const { openFactoryDb, createRepo } = require('./db');
 const approval = require('./approval');
 const settings = require('./settings');
 const errors = require('./errors');
+const { SHOT_DIR } = require('./publish/aliasmode/common');
+
+const SHOT_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+
+// Only image files that really live inside SHOT_DIR (after resolving symlinks).
+function safeScreenshot(p) {
+  if (!SHOT_TYPES[path.extname(p).toLowerCase()]) return null;
+  let real, root;
+  try {
+    real = fs.realpathSync(path.resolve(p));
+    root = fs.realpathSync(SHOT_DIR);
+  } catch { return null; }
+  const rel = path.relative(root, real);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return fs.statSync(real).isFile() ? real : null;
+}
 
 function createFactoryRouter(repo) {
   const router = express.Router();
@@ -63,8 +79,10 @@ function createFactoryRouter(repo) {
   router.post('/api/videos/:id/review', handler(async (req, res) => res.json(await errors.resolveReview(repo, req.params.id, req.body || {}))));
   router.get('/api/attempts/:id/screenshot', handler(async (req, res) => {
     const a = await repo.getPostAttempt(req.params.id);
-    if (!a || !a.screenshotPath || !fs.existsSync(a.screenshotPath)) return missing(res, 'screenshot');
-    res.sendFile(path.resolve(a.screenshotPath));
+    const file = a && a.screenshotPath ? safeScreenshot(a.screenshotPath) : null;
+    if (!file) return missing(res, 'screenshot');
+    res.type(SHOT_TYPES[path.extname(file).toLowerCase()]);
+    res.sendFile(file);
   }));
   router.get('/api/schedule', handler(async (req, res) => {
     const videos = (await repo.listVideos({ status: 'scheduled' })).filter(v => v.scheduledAt);

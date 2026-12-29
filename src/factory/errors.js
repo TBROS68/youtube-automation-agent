@@ -1,5 +1,10 @@
 const { transition } = require('./state');
 
+// Only http(s) links may be stored or rendered as links.
+function isHttpUrl(u) {
+  try { return ['http:', 'https:'].includes(new URL(String(u)).protocol); } catch { return false; }
+}
+
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
 async function lastAttempt(repo, videoId) {
@@ -47,6 +52,7 @@ async function resolveReview(repo, videoId, { action, postUrl } = {}) {
   } catch (err) {
     throw fail(err.message, 409);
   }
+  if (postUrl !== undefined && postUrl !== null && postUrl !== '' && !isHttpUrl(postUrl)) throw fail('postUrl must be an http(s) URL', 400);
   const fields = { status: to };
   if (to === 'posted') Object.assign(fields, { postUrl: postUrl || video.postUrl || null, error: null });
   if (to === 'scheduled') fields.error = null;
@@ -57,4 +63,4 @@ async function resolveReview(repo, videoId, { action, postUrl } = {}) {
   return repo.getVideo(videoId);
 }
 
-module.exports = { listErrors, resolveReview };
+module.exports = { listErrors, resolveReview, isHttpUrl };
