@@ -19,6 +19,11 @@ class AnalyticsOptimizationAgent {
   }
 
   async setupAnalyticsAPI() {
+    if (!this.credentials.isYouTubeConfigured()) {
+      this.logger.warn('YouTube is not connected, analytics collection is off');
+      return;
+    }
+
     try {
       const auth = this.credentials.getYouTubeAuth();
       this.youtubeAnalytics = google.youtubeAnalytics({ version: 'v2', auth });
@@ -34,7 +39,13 @@ class AnalyticsOptimizationAgent {
     try {
       const history = await this.db.getAnalyticsHistory();
       history.forEach(record => {
-        this.performanceData.set(record.videoId, record);
+        this.performanceData.set(record.video_id, {
+          ...record,
+          videoId: record.video_id,
+          performance: { score: record.performance_score, grade: record.performance_grade },
+          // SQLite stores UTC without saying so
+          analyzedAt: `${record.analyzed_at.replace(' ', 'T')}Z`
+        });
       });
       this.logger.info(`Loaded ${this.performanceData.size} historical records`);
     } catch (error) {

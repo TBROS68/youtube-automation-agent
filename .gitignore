@@ -79,3 +79,10 @@ backup/
 # Cache
 .cache/
 *.cache
+# Made while the app runs
+data/assets/
+data/audio/
+data/captions/
+data/production/
+data/scripts/
+data/videos/

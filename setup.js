@@ -44,10 +44,10 @@ class YouTubeAutomationSetup {
       console.log(chalk.cyan('\n📋 Next steps:'));
       console.log(chalk.white('1. Run: npm start'));
       console.log(chalk.white('2. Visit: http://localhost:3456'));
-      console.log(chalk.white('3. Your first video will be generated and scheduled within 24 hours'));
+      console.log(chalk.white('3. Connect YouTube and an AI there, then make the first video'));
       
       console.log(chalk.gray('\n═'.repeat(60)));
-      console.log(chalk.yellow('🤖 Your YouTube channel is now fully automated!'));
+      console.log(chalk.yellow('🤖 Daily video making is off until you turn it on in the channel settings.'));
 
     } catch (error) {
       console.log(chalk.red.bold('\n❌ Setup failed!'));
@@ -94,6 +94,16 @@ class YouTubeAutomationSetup {
   async createEnvironmentFile() {
     console.log(chalk.cyan('\n🔧 Creating environment configuration...'));
     
+    // Keep an existing .env: it may hold the user's API keys
+    const envPath = path.join(__dirname, '.env');
+    try {
+      await fs.access(envPath);
+      console.log(chalk.green('✅ Keeping your existing .env file'));
+      return;
+    } catch (error) {
+      // No .env yet, create one
+    }
+    
     const envContent = `# YouTube Automation Agent Environment Configuration
 # Generated on ${new Date().toISOString()}
 
@@ -104,7 +114,7 @@ LOG_LEVEL=info
 
 # YouTube Settings
 YOUTUBE_REGION=US
-DEFAULT_PRIVACY_STATUS=public
+DEFAULT_PRIVACY_STATUS=private
 
 # Content Settings
 AUTO_SHORTEN_CONTENT=true
@@ -154,7 +164,7 @@ SAVE_SCREENSHOTS=false
 SCREENSHOT_PATH=./debug/screenshots
 `;
 
-    await fs.writeFile(path.join(__dirname, '.env'), envContent);
+    await fs.writeFile(envPath, envContent);
     console.log(chalk.green('✅ Environment file created'));
   }
 

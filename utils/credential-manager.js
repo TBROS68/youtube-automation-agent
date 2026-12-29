@@ -3,7 +3,9 @@ const path = require('path');
 const { google } = require('googleapis');
 const inquirer = require('inquirer');
 const chalk = require('chalk');
+const { isConfigured, resolveAIKeys } = require('./env');
 const { Logger } = require('./logger');
+const { MODEL_CHOICES, DEFAULT_MODEL } = require('./ai-service');
 
 class CredentialManager {
   constructor() {
@@ -134,15 +136,24 @@ class CredentialManager {
     console.log(chalk.green('✅ YouTube authentication completed!'));
   }
 
+  hasYouTubeApp() {
+    const youtube = this.credentials.youtube;
+    return isConfigured(youtube?.client_id) && isConfigured(youtube?.client_secret);
+  }
+
+  isYouTubeConfigured() {
+    return this.hasYouTubeApp() && Boolean(this.tokens.youtube);
+  }
+
   getYouTubeAuth() {
-    if (!this.credentials.youtube || !this.tokens.youtube) {
+    if (!this.isYouTubeConfigured()) {
       throw new Error('YouTube credentials not configured');
     }
 
     const oauth2Client = new google.auth.OAuth2(
       this.credentials.youtube.client_id,
       this.credentials.youtube.client_secret,
-      this.credentials.youtube.redirect_uris[0]
+      this.credentials.youtube.redirect_uris?.[0]
     );
 
     oauth2Client.setCredentials(this.tokens.youtube);
@@ -170,13 +181,8 @@ class CredentialManager {
         type: 'list',
         name: 'model',
         message: 'Select your preferred model:',
-        choices: [
-          'gpt-4-turbo-preview',
-          'gpt-4',
-          'gpt-3.5-turbo',
-          'gpt-3.5-turbo-16k'
-        ],
-        default: 'gpt-4-turbo-preview'
+        choices: MODEL_CHOICES,
+        default: DEFAULT_MODEL
       }
     ]);
 
@@ -369,6 +375,43 @@ class CredentialManager {
     console.log(chalk.green('✅ Content configuration saved successfully!'));
   }
 
+  getAIKeys() {
+    return resolveAIKeys(this.credentials);
+  }
+
+  // What is not set up yet, what that switches off, and how to fix it
+  getMissingCredentials() {
+    const missing = [];
+    const keys = this.getAIKeys();
+
+    if (!this.hasYouTubeApp()) {
+      missing.push({
+        name: 'YouTube API client',
+        effect: 'videos cannot be published and trends are not read',
+        fix: 'open the dashboard and choose "Kết nối YouTube", or run: npm run credentials:setup'
+      });
+    } else if (!this.tokens.youtube) {
+      missing.push({
+        name: 'YouTube sign-in',
+        effect: 'videos cannot be published and trends are not read',
+        fix: 'open the dashboard and choose "Kết nối YouTube"'
+      });
+    }
+
+    if (!keys.openai) {
+      const hasNarration = keys.elevenLabs && keys.elevenLabsVoiceId;
+      missing.push({
+        name: 'OPENAI_API_KEY',
+        effect: hasNarration
+          ? 'slideshow images are placeholders'
+          : 'the slideshow fallback cannot make a real video. Videos made in LumReels do not need this key',
+        fix: 'optional: set OPENAI_API_KEY in .env'
+      });
+    }
+
+    return missing;
+  }
+
   // Validation methods
   async validateAll() {
     try {
@@ -378,27 +421,15 @@ class CredentialManager {
       // Files might not exist yet
     }
 
-    const requiredCredentials = ['youtube', 'openai'];
-    const missing = [];
+    const missing = this.getMissingCredentials();
 
-    for (const service of requiredCredentials) {
-      if (!this.credentials[service]) {
-        missing.push(service);
-      }
+    for (const { name, effect, fix } of missing) {
+      console.log(chalk.yellow(`\n⚠️  Missing: ${name}`));
+      console.log(chalk.yellow(`   Effect: ${effect}`));
+      console.log(chalk.yellow(`   Fix: ${fix}`));
     }
 
-    if (missing.length > 0) {
-      console.log(chalk.yellow(`\n⚠️  Missing credentials for: ${missing.join(', ')}`));
-      return false;
-    }
-
-    // Validate YouTube tokens
-    if (!this.tokens.youtube) {
-      console.log(chalk.yellow('\n⚠️  YouTube authentication required'));
-      return false;
-    }
-
-    return true;
+    return missing.length === 0;
   }
 
   async testConnections() {
@@ -427,13 +458,10 @@ class CredentialManager {
     // Test OpenAI API
     if (this.credentials.openai) {
       try {
-        const { Configuration, OpenAIApi } = require('openai');
-        const configuration = new Configuration({
-          apiKey: this.credentials.openai.apiKey,
-        });
-        const openai = new OpenAIApi(configuration);
+        const OpenAI = require('openai');
+        const openai = new OpenAI({ apiKey: this.credentials.openai.apiKey });
         
-        await openai.listModels();
+        await openai.models.list();
         results.openai = true;
         console.log(chalk.green('✅ OpenAI API connection successful'));
       } catch (error) {
@@ -477,8 +505,8 @@ class CredentialManager {
         name: 'service',
         message: 'Select your preferred AI service:',
         choices: [
-          { name: 'OpenAI (GPT-4/GPT-3.5)', value: 'openai' },
-          { name: 'Google Gemini', value: 'gemini' },
+          { name: 'OpenAI (writes the scripts)', value: 'openai' },
+          { name: 'Google Gemini (not used for scripts yet)', value: 'gemini' },
           { name: 'Both (OpenAI primary)', value: 'both' }
         ]
       }

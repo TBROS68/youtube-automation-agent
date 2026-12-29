@@ -1,22 +1,28 @@
 const OpenAI = require('openai');
 const Replicate = require('replicate');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const { promisify } = require('util');
 const fs = require('fs').promises;
 const path = require('path');
 const axios = require('axios');
 const FormData = require('form-data');
+const { resolveAIKeys } = require('./env');
 const { Logger } = require('./logger');
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+const VIDEO_FPS = 30;
+const SLIDE_FADE_SECONDS = 0.5;
+const MIN_SLIDE_SECONDS = 4;
 
 class AIVideoGenerator {
   constructor(credentials) {
     this.logger = new Logger('AIVideoGenerator');
     
     // Initialize AI services with graceful fallback
-    const openaiKey = credentials.openai?.apiKey || process.env.OPENAI_API_KEY;
-    const replicateKey = credentials.replicate?.apiKey || process.env.REPLICATE_API_KEY;
+    const keys = resolveAIKeys(credentials.credentials);
+    const openaiKey = keys.openai;
+    const replicateKey = keys.replicate;
     
     if (openaiKey) {
       this.openai = new OpenAI({ apiKey: openaiKey });
@@ -33,8 +39,8 @@ class AIVideoGenerator {
     }
     
     // ElevenLabs configuration
-    this.elevenLabsApiKey = credentials.elevenLabs?.apiKey || process.env.ELEVENLABS_API_KEY;
-    this.elevenLabsVoiceId = credentials.elevenLabs?.voiceId || process.env.ELEVENLABS_VOICE_ID;
+    this.elevenLabsApiKey = keys.elevenLabs;
+    this.elevenLabsVoiceId = keys.elevenLabsVoiceId;
     
     // Azure Speech configuration
     this.azureSpeechKey = credentials.azure?.speechKey || process.env.AZURE_SPEECH_KEY;
@@ -230,61 +236,110 @@ class AIVideoGenerator {
 
   async generateSlideshowVideo(script, visualAssets, audioPath, outputPath) {
     this.logger.info('Creating slideshow video...');
-    
-    const { chromium } = require('playwright');
-    const browser = await chromium.launch();
-    const page = await browser.newPage();
 
-    // Create HTML for slideshow
-    const slideshowHtml = this.createSlideshowHTML(script, visualAssets);
-    
-    // Set page content
-    await page.setContent(slideshowHtml);
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    // The narration sets the pace, so check it is usable before rendering anything
+    const audioDuration = await this.getMediaDuration(audioPath);
+    const slideDurations = this.calculateSlideDurations(script, audioDuration);
 
-    // Record video of the slideshow
-    const videoPath = outputPath.replace('.mp4', '_visual.mp4');
-    
-    // Use Playwright to record
-    await page.waitForTimeout(1000); // Wait for assets to load
-    
-    // Create video frames by taking screenshots at intervals
-    const duration = this.calculateScriptDuration(script);
-    const frameCount = Math.ceil(duration * 30); // 30 FPS
-    const frameInterval = duration / frameCount * 1000;
+    const workDir = await fs.mkdtemp(path.join(path.dirname(outputPath), 'slides_'));
 
-    const framesDir = path.join(path.dirname(outputPath), 'frames');
-    await fs.mkdir(framesDir, { recursive: true });
-
-    for (let i = 0; i < frameCount; i++) {
-      await page.screenshot({
-        path: path.join(framesDir, `frame_${String(i).padStart(6, '0')}.png`),
-        fullPage: true
-      });
-      
-      // Advance animation
-      await page.evaluate(() => {
-        if (window.advanceAnimation) {
-          window.advanceAnimation();
-        }
-      });
-      
-      await page.waitForTimeout(frameInterval);
+    try {
+      const slidePaths = await this.renderSlides(script, visualAssets, workDir);
+      const videoPath = path.join(workDir, 'visual.mp4');
+      await this.encodeSlides(slidePaths, slideDurations, videoPath);
+      await this.addAudioToVideo(videoPath, audioPath, outputPath);
+    } finally {
+      await this.cleanupDirectory(workDir);
     }
 
-    await browser.close();
-
-    // Convert frames to video using FFmpeg
-    const ffmpegCommand = `ffmpeg -framerate 30 -i "${framesDir}/frame_%06d.png" -c:v libx264 -pix_fmt yuv420p "${videoPath}"`;
-    await execAsync(ffmpegCommand);
-
-    // Add audio
-    await this.addAudioToVideo(videoPath, audioPath, outputPath);
-
-    // Cleanup frames
-    await this.cleanupDirectory(framesDir);
-
     return outputPath;
+  }
+
+  // Take one still per slide; encodeSlides() holds each still for its duration
+  async renderSlides(script, visualAssets, outputDir) {
+    const { chromium } = require('playwright');
+    const imageSources = await this.loadImageSources(visualAssets);
+    const browser = await chromium.launch();
+
+    try {
+      const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+      await page.setContent(this.createSlideshowHTML(script, imageSources));
+
+      const failedImages = await page.evaluate(() => window.prepareImages());
+      if (failedImages > 0) {
+        this.logger.warn(`${failedImages} slide image(s) could not be displayed`);
+      }
+
+      const slideCount = await page.evaluate(() => window.slideCount);
+      const slidePaths = [];
+
+      for (let i = 0; i < slideCount; i++) {
+        await page.evaluate(index => window.showSlide(index), i);
+        const slidePath = path.join(outputDir, `slide_${String(i).padStart(3, '0')}.png`);
+        await page.screenshot({ path: slidePath });
+        slidePaths.push(slidePath);
+      }
+
+      return slidePaths;
+    } finally {
+      await browser.close();
+    }
+  }
+
+  // The slideshow page has no file access, so local images are embedded as data URLs.
+  // Unreadable assets become null, which keeps the remaining images on their own slides.
+  async loadImageSources(visualAssets) {
+    return Promise.all(visualAssets.map(async asset => {
+      if (/^(https?|data):/.test(asset)) return asset;
+
+      try {
+        const image = await fs.readFile(asset);
+        // Browsers detect the real raster format from the bytes
+        return `data:image/png;base64,${image.toString('base64')}`;
+      } catch (error) {
+        this.logger.warn(`Could not read slide image ${asset}: ${error.message}`);
+        return null;
+      }
+    }));
+  }
+
+  async encodeSlides(slidePaths, slideDurations, videoPath) {
+    const last = slidePaths.length - 1;
+    const inputs = slidePaths.flatMap(slidePath => ['-framerate', String(VIDEO_FPS), '-i', slidePath]);
+
+    // Every slide but the last is held a little longer to cover the fade into the next one
+    const filters = slidePaths.map((_, i) => {
+      const hold = slideDurations[i] + (i < last ? SLIDE_FADE_SECONDS : 0);
+      return `[${i}:v]format=yuv420p,tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)},trim=duration=${hold.toFixed(3)}[s${i}]`;
+    });
+
+    let output = 's0';
+    let offset = 0;
+    for (let i = 1; i <= last; i++) {
+      offset += slideDurations[i - 1];
+      filters.push(`[${output}][s${i}]xfade=transition=fade:duration=${SLIDE_FADE_SECONDS}:offset=${offset.toFixed(3)}[v${i}]`);
+      output = `v${i}`;
+    }
+
+    await execFileAsync('ffmpeg', [
+      '-y', '-loglevel', 'error',
+      ...inputs,
+      '-filter_complex', filters.join(';'),
+      '-map', `[${output}]`,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-r', String(VIDEO_FPS),
+      videoPath
+    ]);
+  }
+
+  async getMediaDuration(mediaPath) {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mediaPath
+    ]);
+    const duration = parseFloat(stdout);
+    if (!(duration > 0)) {
+      throw new Error(`Could not read the duration of ${mediaPath}`);
+    }
+    return duration;
   }
 
   createSlideshowHTML(script, visualAssets) {
@@ -311,7 +366,6 @@ class AIVideoGenerator {
             align-items: center;
             justify-content: center;
             opacity: 0;
-            transition: opacity 2s ease-in-out;
         }
         
         .slide.active {
@@ -367,12 +421,6 @@ class AIVideoGenerator {
             position: absolute;
             background: rgba(255,255,255,0.8);
             border-radius: 50%;
-            animation: float 6s ease-in-out infinite;
-        }
-        
-        @keyframes float {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-20px); }
         }
     </style>
 </head>
@@ -383,7 +431,7 @@ class AIVideoGenerator {
     <div class="slide active">
         ${visualAssets[0] ? `<img class="background-image" src="${visualAssets[0]}" />` : ''}
         <div class="content">
-            <h1>${script.title}</h1>
+            <h1>${this.escapeHtml(script.title)}</h1>
             <p>Ethereal Dreamscript</p>
         </div>
     </div>
@@ -409,21 +457,28 @@ class AIVideoGenerator {
                 particle.style.top = Math.random() * 100 + '%';
                 particle.style.width = (Math.random() * 4 + 2) + 'px';
                 particle.style.height = particle.style.width;
-                particle.style.animationDelay = Math.random() * 6 + 's';
                 container.appendChild(particle);
             }
         }
         
-        let currentSlide = 0;
         const slides = document.querySelectorAll('.slide');
+        window.slideCount = slides.length;
         
-        function advanceAnimation() {
-            slides[currentSlide].classList.remove('active');
-            currentSlide = (currentSlide + 1) % slides.length;
-            slides[currentSlide].classList.add('active');
-        }
+        window.showSlide = index => {
+            slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+        };
         
-        window.advanceAnimation = advanceAnimation;
+        // Wait for every image to decode, and drop any that can't be shown
+        window.prepareImages = async () => {
+            const results = await Promise.all([...document.images].map(image =>
+                image.decode().then(() => true, () => {
+                    image.remove();
+                    return false;
+                })
+            ));
+            return results.filter(loaded => !loaded).length;
+        };
+        
         createParticles();
     </script>
 </body>
@@ -441,7 +496,7 @@ class AIVideoGenerator {
         <div class="slide">
             ${visualAssets[assetIndex] ? `<img class="background-image" src="${visualAssets[assetIndex]}" />` : ''}
             <div class="content">
-                <h2>${section.title}</h2>
+                <h2>${this.escapeHtml(section.title)}</h2>
                 ${this.formatSectionContent(section)}
             </div>
         </div>`);
@@ -454,62 +509,104 @@ class AIVideoGenerator {
   formatSectionContent(section) {
     if (section.items && Array.isArray(section.items)) {
       return section.items.slice(0, 3).map(item => 
-        `<p>${item.number}. ${item.title}</p>`
+        `<p>${this.escapeHtml(`${item.number}. ${item.title}`)}</p>`
       ).join('');
     }
     
     if (section.steps && Array.isArray(section.steps)) {
       return section.steps.slice(0, 3).map(step => 
-        `<p>${step.title}</p>`
+        `<p>${this.escapeHtml(step.title)}</p>`
       ).join('');
     }
     
     if (typeof section.content === 'string') {
-      return `<p>${section.content.slice(0, 200)}${section.content.length > 200 ? '...' : ''}</p>`;
+      const text = section.content.length > 200 ? `${section.content.slice(0, 200)}...` : section.content;
+      return `<p>${this.escapeHtml(text)}</p>`;
+    }
+    
+    const lines = this.getSectionLines(section);
+    if (lines.length > 0) {
+      return lines.slice(0, 6).map(line => `<p>${this.escapeHtml(line)}</p>`).join('');
     }
     
     return '<p>Content coming soon...</p>';
   }
 
-  calculateScriptDuration(script) {
-    // Estimate duration based on word count (average 150 words per minute)
-    let totalWords = 0;
-    
-    if (script.hook) totalWords += script.hook.text.split(' ').length;
-    if (script.introduction) {
-      totalWords += (script.introduction.greeting || '').split(' ').length;
-      totalWords += (script.introduction.topicIntro || '').split(' ').length;
+  // Script sections list their text under "content" or "points".
+  // Lines starting with "[" are production cues and are not narrated.
+  getSectionLines(section) {
+    const lines = Array.isArray(section.content) ? section.content : section.points;
+    return (Array.isArray(lines) ? lines : [])
+      .filter(line => typeof line === 'string' && !line.startsWith('['));
+  }
+
+  escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // Approximate narrated words per slide: title, each section, then the closing slide
+  getSlideWordCounts(script) {
+    const countWords = parts => parts.filter(Boolean).join(' ').split(/\s+/).filter(Boolean).length;
+    const { hook, introduction = {}, mainContent, conclusion = {}, callToAction = {} } = script;
+
+    const sections = (mainContent?.sections || []).map(section => countWords([
+      section.title,
+      typeof section.content === 'string' ? section.content : '',
+      ...this.getSectionLines(section),
+      ...(section.items || []).flatMap(item => [item.title, item.description]),
+      ...(section.steps || []).flatMap(step => [step.title, step.description, step.tip])
+    ]));
+
+    return [
+      countWords([
+        hook?.text, introduction.greeting, introduction.topicIntro,
+        introduction.valueProposition, introduction.credibility
+      ]),
+      ...sections,
+      countWords([
+        ...(conclusion.recap || []), conclusion.finalThought,
+        callToAction.subscribe, callToAction.like, callToAction.comment
+      ])
+    ];
+  }
+
+  // Share the narration time between slides by word count, so slides roughly follow the
+  // voice. No slide is shorter than MIN_SLIDE_SECONDS, even if that outlasts the audio.
+  calculateSlideDurations(script, audioDuration) {
+    const words = this.getSlideWordCounts(script);
+    const durations = words.map(() => MIN_SLIDE_SECONDS);
+    let flexible = words.map((_, i) => i);
+    let remaining = audioDuration;
+
+    while (flexible.length > 0) {
+      const totalWords = flexible.reduce((sum, i) => sum + words[i], 0);
+      const share = i => (totalWords > 0 ? remaining * words[i] / totalWords : 0);
+      const tooShort = flexible.filter(i => share(i) < MIN_SLIDE_SECONDS);
+
+      if (tooShort.length === 0) {
+        flexible.forEach(i => { durations[i] = share(i); });
+        break;
+      }
+
+      remaining -= tooShort.length * MIN_SLIDE_SECONDS;
+      flexible = flexible.filter(i => !tooShort.includes(i));
     }
-    
-    if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach(section => {
-        if (typeof section.content === 'string') {
-          totalWords += section.content.split(' ').length;
-        }
-        if (section.items) {
-          section.items.forEach(item => {
-            totalWords += (item.title + ' ' + item.description).split(' ').length;
-          });
-        }
-        if (section.steps) {
-          section.steps.forEach(step => {
-            totalWords += (step.title + ' ' + step.description).split(' ').length;
-          });
-        }
-      });
-    }
-    
-    if (script.conclusion) {
-      totalWords += script.conclusion.finalThought.split(' ').length;
-    }
-    
-    // Convert to duration (150 words per minute)
-    return Math.max(30, Math.ceil((totalWords / 150) * 60));
+
+    return durations;
   }
 
   async addAudioToVideo(videoPath, audioPath, outputPath) {
-    const command = `ffmpeg -i "${videoPath}" -i "${audioPath}" -c:v copy -c:a aac -shortest "${outputPath}"`;
-    await execAsync(command);
+    // Pad the audio with silence so a short narration doesn't cut off the last slides
+    await execFileAsync('ffmpeg', [
+      '-y', '-loglevel', 'error',
+      '-i', videoPath, '-i', audioPath,
+      '-map', '0:v', '-map', '1:a',
+      '-c:v', 'copy', '-c:a', 'aac', '-af', 'apad', '-shortest',
+      outputPath
+    ]);
     this.logger.info('Audio added to video successfully');
   }
 

@@ -3,6 +3,9 @@ const fs = require('fs').promises;
 const path = require('path');
 const { Logger } = require('../utils/logger');
 
+const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.mkv', '.avi', '.m4v', '.mpg', '.mpeg'];
+const PRIVACY_STATUSES = ['private', 'unlisted', 'public'];
+
 class PublishingSchedulingAgent {
   constructor(db, credentials) {
     this.db = db;
@@ -10,6 +13,7 @@ class PublishingSchedulingAgent {
     this.logger = new Logger('PublishingScheduling');
     this.youtube = null;
     this.publishQueue = [];
+    this.publishesInProgress = new Set();
   }
 
   async initialize() {
@@ -20,6 +24,11 @@ class PublishingSchedulingAgent {
   }
 
   async setupYouTubeAPI() {
+    if (!this.credentials.isYouTubeConfigured()) {
+      this.logger.warn('YouTube is not connected, publishing is off');
+      return;
+    }
+
     try {
       const auth = this.credentials.getYouTubeAuth();
       this.youtube = google.youtube({ version: 'v3', auth });
@@ -36,11 +45,11 @@ class PublishingSchedulingAgent {
       this.publishQueue = queue || [];
       this.logger.info(`Loaded ${this.publishQueue.length} items in publish queue`);
     } catch (error) {
-      this.logger.warn('No existing publish queue found');
+      this.logger.error('Failed to load publish queue, queued videos will not publish:', error);
     }
   }
 
-  async scheduleContent(productionData) {
+  async scheduleContent(productionData, { privacyStatus } = {}) {
     try {
       this.logger.info(`Scheduling content: ${productionData.id}`);
       
@@ -54,15 +63,17 @@ class PublishingSchedulingAgent {
           seo: productionData.seo,
           thumbnail: productionData.assets.thumbnail,
           video: productionData.assets.finalVideo,
-          captions: productionData.assets.captions
+          captions: productionData.assets.captions,
+          privacyStatus: PRIVACY_STATUSES.includes(privacyStatus) ? privacyStatus : undefined
         },
         createdAt: new Date().toISOString()
       };
       
+      // Save first, so the queue never holds an entry that a restart would lose
+      await this.db.saveScheduleEntry(scheduleEntry);
+      
       this.publishQueue.push(scheduleEntry);
       this.publishQueue.sort((a, b) => new Date(a.publishTime) - new Date(b.publishTime));
-      
-      await this.db.saveScheduleEntry(scheduleEntry);
       
       this.logger.info(`Content scheduled for: ${scheduleEntry.publishTime}`);
       return scheduleEntry;
@@ -76,6 +87,10 @@ class PublishingSchedulingAgent {
     try {
       this.logger.info(`Publishing content: ${contentId}`);
       
+      if (!this.youtube) {
+        throw new Error('YouTube is not connected. Run: npm run credentials:setup');
+      }
+      
       const scheduleEntry = this.publishQueue.find(entry => 
         entry.productionId === contentId || entry.id === contentId
       );
@@ -84,19 +99,28 @@ class PublishingSchedulingAgent {
         throw new Error(`Content not found in queue: ${contentId}`);
       }
       
-      // Upload video to YouTube
-      const uploadResult = await this.uploadToYouTube(scheduleEntry);
+      // A large upload can outlast the 15 minutes between queue runs
+      if (this.publishesInProgress.has(scheduleEntry.id)) {
+        throw new Error(`Publish already in progress: ${contentId}`);
+      }
       
-      // Update database
-      scheduleEntry.status = 'published';
-      scheduleEntry.publishedAt = new Date().toISOString();
-      scheduleEntry.youtubeId = uploadResult.id;
-      scheduleEntry.youtubeUrl = `https://www.youtube.com/watch?v=${uploadResult.id}`;
-      
-      await this.db.updateScheduleEntry(scheduleEntry);
-      
-      // Remove from queue
-      this.publishQueue = this.publishQueue.filter(entry => entry.id !== scheduleEntry.id);
+      // Held until the entry is saved and out of the queue, so no other run picks it up
+      this.publishesInProgress.add(scheduleEntry.id);
+      try {
+        // An entry that already has a YouTube ID was uploaded, but saving that to the
+        // database failed. Only the save is repeated, so the video is not uploaded twice.
+        if (!scheduleEntry.youtubeId) {
+          await this.uploadEntry(scheduleEntry);
+        }
+        
+        // Update database
+        await this.db.updateScheduleEntry(scheduleEntry);
+        
+        // Remove from queue
+        this.publishQueue = this.publishQueue.filter(entry => entry.id !== scheduleEntry.id);
+      } finally {
+        this.publishesInProgress.delete(scheduleEntry.id);
+      }
       
       this.logger.success(`Content published: ${scheduleEntry.youtubeUrl}`);
       return scheduleEntry;
@@ -106,8 +130,31 @@ class PublishingSchedulingAgent {
     }
   }
 
+  async uploadEntry(scheduleEntry) {
+    const uploadResult = await this.uploadToYouTube(scheduleEntry);
+    
+    scheduleEntry.status = 'published';
+    scheduleEntry.publishedAt = new Date().toISOString();
+    scheduleEntry.youtubeId = uploadResult.id;
+    scheduleEntry.youtubeUrl = `https://www.youtube.com/watch?v=${uploadResult.id}`;
+    scheduleEntry.error = null;
+  }
+
+  getPrivacyStatus() {
+    const configured = (process.env.DEFAULT_PRIVACY_STATUS || 'private').trim().toLowerCase();
+    if (PRIVACY_STATUSES.includes(configured)) {
+      return configured;
+    }
+    this.logger.warn(`Unknown DEFAULT_PRIVACY_STATUS "${configured}", using private`);
+    return 'private';
+  }
+
   async uploadToYouTube(scheduleEntry) {
     const { metadata } = scheduleEntry;
+    
+    if (metadata.video?.simulated) {
+      throw new Error('This content only has a placeholder video, so it cannot be published');
+    }
     
     // Prepare video metadata
     const videoMetadata = {
@@ -120,45 +167,83 @@ class PublishingSchedulingAgent {
         defaultAudioLanguage: metadata.seo.metadata.language
       },
       status: {
-        privacyStatus: process.env.DEFAULT_PRIVACY_STATUS || 'public',
-        publishAt: scheduleEntry.publishTime,
+        // No publishAt: the queue uploads once the publish time has passed, and
+        // YouTube makes a private video public at once if publishAt is in the past.
+        privacyStatus: metadata.privacyStatus || this.getPrivacyStatus(),
         selfDeclaredMadeForKids: false
       }
     };
     
     // Upload video file
-    const videoUpload = await this.youtube.videos.insert({
-      part: 'snippet,status',
-      requestBody: videoMetadata,
-      media: {
-        body: await this.getVideoStream(metadata.video.path)
-      }
-    });
+    const videoUpload = await this.insertVideo(videoMetadata, metadata.video);
     
-    const videoId = videoUpload.data.id;
+    const videoId = videoUpload.data && videoUpload.data.id;
+    if (!videoId) {
+      throw new Error('YouTube did not return a video ID');
+    }
     this.logger.info(`Video uploaded with ID: ${videoId}`);
     
     // Upload thumbnail
-    if (metadata.thumbnail && metadata.thumbnail.path) {
+    if (metadata.thumbnail && metadata.thumbnail.path && !metadata.thumbnail.simulated) {
       await this.uploadThumbnail(videoId, metadata.thumbnail.path);
     }
     
     // Upload captions
     if (metadata.captions && metadata.captions.path) {
-      await this.uploadCaptions(videoId, metadata.captions.path);
+      await this.uploadCaptions(videoId, metadata.captions.path, metadata.captions.language);
     }
     
     return videoUpload.data;
   }
 
-  async getVideoStream(videoPath) {
-    // In a real implementation, this would return a file stream
-    // For now, we'll simulate it
-    return JSON.stringify({
-      message: 'Video stream would be provided here',
-      path: videoPath,
-      timestamp: new Date().toISOString()
+  async insertVideo(requestBody, video) {
+    const videoStream = await this.getVideoStream(video);
+    const abortController = new AbortController();
+    
+    // The API client does not watch the stream for errors, so a failed read
+    // would otherwise leave the request open forever.
+    const readFailure = new Promise((resolve, reject) => {
+      videoStream.once('error', error => {
+        reject(new Error(`Failed to read video file: ${error.message}`));
+        abortController.abort();
+      });
     });
+    
+    try {
+      return await Promise.race([
+        this.youtube.videos.insert(
+          { part: 'snippet,status', requestBody, media: { body: videoStream } },
+          { signal: abortController.signal }
+        ),
+        readFailure
+      ]);
+    } finally {
+      videoStream.destroy();
+    }
+  }
+
+  async getVideoStream(video) {
+    if (!video || !video.path) {
+      throw new Error('No video file to upload');
+    }
+    
+    // When rendering fails, production leaves a JSON placeholder in place of the video
+    const extension = path.extname(video.path).toLowerCase();
+    if (video.simulated || !VIDEO_EXTENSIONS.includes(extension)) {
+      throw new Error(`Not a rendered video file: ${video.path}`);
+    }
+    
+    const file = await fs.open(video.path, 'r');
+    try {
+      const stats = await file.stat();
+      if (!stats.isFile() || stats.size === 0) {
+        throw new Error(`Video file is empty or not a file: ${video.path}`);
+      }
+      return file.createReadStream();
+    } catch (error) {
+      await file.close();
+      throw error;
+    }
   }
 
   async uploadThumbnail(videoId, thumbnailPath) {
@@ -178,7 +263,7 @@ class PublishingSchedulingAgent {
     }
   }
 
-  async uploadCaptions(videoId, captionsPath) {
+  async uploadCaptions(videoId, captionsPath, language = 'en') {
     try {
       const captionsContent = await fs.readFile(captionsPath, 'utf8');
       
@@ -187,8 +272,8 @@ class PublishingSchedulingAgent {
         requestBody: {
           snippet: {
             videoId: videoId,
-            language: 'en',
-            name: 'English Captions',
+            language,
+            name: '',
             isDraft: false
           }
         },
@@ -204,28 +289,59 @@ class PublishingSchedulingAgent {
   }
 
   async processPublishQueue() {
+    // Leave entries scheduled so they go out once YouTube is connected
+    if (!this.youtube) {
+      this.logger.warn('YouTube is not connected, publish queue left as it is');
+      return 0;
+    }
+    
     this.logger.info('Processing publish queue...');
     
     const now = new Date();
     const readyToPublish = this.publishQueue.filter(entry => {
       const publishTime = new Date(entry.publishTime);
-      return publishTime <= now && entry.status === 'scheduled';
+      return publishTime <= now && this.isWaitingToPublish(entry);
     });
+    let publishedCount = 0;
     
     for (const entry of readyToPublish) {
+      // It may have been published or paused while earlier videos were uploading
+      if (!this.publishQueue.includes(entry) || !this.isWaitingToPublish(entry)) {
+        continue;
+      }
+      
       try {
-        await this.publishContent(entry.productionId);
+        await this.publishContent(entry.id);
+        publishedCount++;
         this.logger.info(`Auto-published: ${entry.title}`);
       } catch (error) {
         this.logger.error(`Failed to auto-publish ${entry.title}:`, error);
+        
+        if (entry.youtubeId) {
+          // The video is on YouTube and only the save failed; the next run saves again
+          continue;
+        }
+        
         // Mark as failed but don't stop processing other items
         entry.status = 'failed';
         entry.error = error.message;
-        await this.db.updateScheduleEntry(entry);
+        try {
+          await this.db.updateScheduleEntry(entry);
+        } catch (saveError) {
+          this.logger.error(`Failed to save status of ${entry.title}:`, saveError);
+        }
       }
     }
     
-    return readyToPublish.length;
+    return publishedCount;
+  }
+
+  isWaitingToPublish(entry) {
+    if (this.publishesInProgress.has(entry.id)) {
+      return false;
+    }
+    // A published entry still in the queue was uploaded but not saved
+    return entry.status === 'scheduled' || (entry.status === 'published' && Boolean(entry.youtubeId));
   }
 
   async getUpcomingSchedule(days = 7) {
@@ -335,6 +451,35 @@ class PublishingSchedulingAgent {
     }
     
     return null; // No better time found
+  }
+
+  // Loads a failed or cancelled entry back into the queue, so it can be used again
+  async findEntry(id) {
+    const queued = this.publishQueue.find(entry => entry.id === id);
+    if (queued) return queued;
+    const stored = await this.db.getScheduleEntry(id);
+    if (!stored) throw Object.assign(new Error('That video is not in the publishing list'), { status: 404 });
+    if (stored.status === 'published') {
+      throw Object.assign(new Error('That video is already on YouTube'), { status: 409 });
+    }
+    this.publishQueue.push(stored);
+    return stored;
+  }
+
+  /** status: "scheduled", "paused" or "cancelled". publishTime is optional. */
+  async changeEntry(id, { status, publishTime }) {
+    const entry = await this.findEntry(id);
+    if (this.publishesInProgress.has(id) || entry.youtubeId) {
+      throw Object.assign(new Error('That video is already being uploaded'), { status: 409 });
+    }
+    entry.status = status;
+    if (status === 'scheduled') entry.error = null;
+    if (publishTime) entry.publishTime = publishTime;
+    await this.db.updateScheduleEntry(entry);
+    if (status === 'cancelled') {
+      this.publishQueue = this.publishQueue.filter(item => item.id !== id);
+    }
+    return entry;
   }
 
   async createPublishingReport() {

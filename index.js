@@ -1,3 +1,4 @@
+require('./utils/env');
 const express = require('express');
 const path = require('path');
 const { Logger } = require('./utils/logger');
@@ -11,7 +12,15 @@ const { ProductionManagementAgent } = require('./agents/production-management-ag
 const { PublishingSchedulingAgent } = require('./agents/publishing-scheduling-agent');
 const { AnalyticsOptimizationAgent } = require('./agents/analytics-optimization-agent');
 const { DailyAutomation } = require('./schedules/daily-automation');
+const { ContentPipeline } = require('./utils/content-pipeline');
+const { Studio } = require('./utils/studio');
+const { localOnly, studioProxy } = require('./utils/studio-proxy');
+const { createChannelRouter, youtubeCallback } = require('./utils/channel-routes');
 const chalk = require('chalk');
+const { name } = require('./package.json');
+
+// LumReels can read files on this computer, so the app is only reachable from it
+const HOST = '127.0.0.1';
 
 class YouTubeAutomationAgent {
   constructor() {
@@ -20,12 +29,15 @@ class YouTubeAutomationAgent {
     this.credentials = null;
     this.agents = {};
     this.app = express();
+    this.studio = new Studio();
+    this.pipeline = null;
+    this.port = Number(process.env.PORT) || 3456;
     this.isInitialized = false;
   }
 
   async initialize() {
     try {
-      console.log(chalk.cyan.bold('\n🎬 YouTube Automation Agent v1.0'));
+      console.log(chalk.cyan.bold('\n🎬 YouTube Automation Agent v2.0'));
       console.log(chalk.gray('─'.repeat(50)));
       
       // Initialize database
@@ -39,21 +51,21 @@ class YouTubeAutomationAgent {
       const credentialsValid = await this.credentials.validateAll();
       
       if (!credentialsValid) {
-        console.log(chalk.yellow('\n⚠️  Some credentials are missing or invalid.'));
-        console.log(chalk.yellow('Run: npm run credentials:setup'));
-        return false;
+        console.log(chalk.yellow('\n⚠️  Starting in limited mode until the items above are set up.\n'));
       }
       
       // Initialize agents
       this.logger.info('Initializing agents...');
       await this.initializeAgents();
       
+      this.pipeline = new ContentPipeline(this.agents, this.db);
+      
       // Setup API endpoints
       this.setupAPI();
       
       // Initialize scheduler
       this.logger.info('Setting up automation scheduler...');
-      this.scheduler = new DailyAutomation(this.agents, this.db);
+      this.scheduler = new DailyAutomation(this.agents, this.db, this.pipeline);
       await this.scheduler.initialize();
       
       this.isInitialized = true;
@@ -72,7 +84,7 @@ class YouTubeAutomationAgent {
       scriptWriter: new ScriptWriterAgent(this.db, this.credentials),
       thumbnailDesigner: new ThumbnailDesignerAgent(this.db, this.credentials),
       seoOptimizer: new SEOOptimizerAgent(this.db, this.credentials),
-      production: new ProductionManagementAgent(this.db, this.credentials),
+      production: new ProductionManagementAgent(this.db, this.credentials, this.studio),
       publishing: new PublishingSchedulingAgent(this.db, this.credentials),
       analytics: new AnalyticsOptimizationAgent(this.db, this.credentials)
     };
@@ -85,29 +97,32 @@ class YouTubeAutomationAgent {
   }
 
   setupAPI() {
-    this.app.use(express.json());
+    // Bodies are parsed route by route: requests for LumReels must reach it untouched
+    const json = express.json();
+    this.app.use(localOnly(() => this.port));
+    this.app.use('/channel', json, createChannelRouter(this));
+    this.app.get('/oauth2callback', youtubeCallback(this));
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
-    
-    // Main dashboard route
-    this.app.get('/', (req, res) => {
-      res.sendFile(path.join(__dirname, 'dashboard', 'index.html'));
-    });
     
     // Health check
     this.app.get('/health', (req, res) => {
       res.json({
         status: 'healthy',
+        app: name,
+        directory: __dirname,
         initialized: this.isInitialized,
         agents: Object.keys(this.agents),
+        missingCredentials: this.credentials.getMissingCredentials(),
+        uptime: process.uptime(),
         timestamp: new Date().toISOString()
       });
     });
 
     // Manual content generation
-    this.app.post('/generate', async (req, res) => {
+    this.app.post('/generate', json, async (req, res) => {
       try {
-        const { topic, style, length } = req.body;
-        const result = await this.generateContent(topic, style, length);
+        const { topic, length } = req.body;
+        const result = await this.generateContent(topic, length);
         res.json({ success: true, result });
       } catch (error) {
         res.status(500).json({ success: false, error: error.message });
@@ -144,44 +159,18 @@ class YouTubeAutomationAgent {
         res.status(500).json({ success: false, error: error.message });
       }
     });
+
+    // Everything else belongs to LumReels, whose page is at /studio
+    this.app.use(studioProxy(this.studio));
   }
 
-  async generateContent(topic = null, style = null, length = 'medium') {
-    this.logger.info('Starting content generation pipeline...');
-    
-    // Step 1: Strategy
-    const strategy = await this.agents.strategy.generateContentStrategy(topic);
-    this.logger.info(`Strategy generated: ${strategy.topic}`);
-    
-    // Step 2: Script Writing
-    const script = await this.agents.scriptWriter.generateScript(strategy);
-    this.logger.info(`Script generated: ${script.title}`);
-    
-    // Step 3: Thumbnail Design
-    const thumbnail = await this.agents.thumbnailDesigner.generateThumbnail(script);
-    this.logger.info('Thumbnail generated');
-    
-    // Step 4: SEO Optimization
-    const seoData = await this.agents.seoOptimizer.optimize(script, strategy);
-    this.logger.info('SEO optimization complete');
-    
-    // Step 5: Production Management
-    const productionData = await this.agents.production.processContent({
-      strategy,
-      script,
-      thumbnail,
-      seo: seoData
-    });
-    this.logger.info('Production processing complete');
-    
-    // Step 6: Save to database
-    const contentId = await this.db.saveProductionData(productionData);
-    this.logger.info(`Content saved with ID: ${contentId}`);
-    
+  async generateContent(topic = null, format = null) {
+    const { production, script, simulated } = await this.pipeline.run({ topic, format });
     return {
-      contentId,
+      contentId: production.id,
       title: script.title,
-      scheduledFor: productionData.scheduledPublishTime
+      simulated,
+      scheduledFor: production.scheduledPublishTime
     };
   }
 
@@ -193,16 +182,27 @@ class YouTubeAutomationAgent {
       process.exit(1);
     }
     
-    const PORT = process.env.PORT || 3456;
-    this.app.listen(PORT, () => {
+    const PORT = this.port;
+    process.on('exit', () => this.studio.stop());
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
+
+    const server = this.app.listen(PORT, HOST, () => {
+      this.studio.start();
       console.log(chalk.green(`\n✅ YouTube Automation Agent running on port ${PORT}`));
       console.log(chalk.gray('─'.repeat(50)));
       console.log(chalk.white('📊 Dashboard: ') + chalk.cyan(`http://localhost:${PORT}`));
+      console.log(chalk.white('🎞️  Video studio: ') + chalk.cyan(`http://localhost:${PORT}/studio`));
       console.log(chalk.white('🔧 API Health: ') + chalk.cyan(`http://localhost:${PORT}/health`));
       console.log(chalk.white('📅 Schedule: ') + chalk.cyan(`http://localhost:${PORT}/schedule`));
       console.log(chalk.white('📈 Analytics: ') + chalk.cyan(`http://localhost:${PORT}/analytics`));
       console.log(chalk.gray('─'.repeat(50)));
-      console.log(chalk.yellow('\n🤖 Automation is active. Content will be generated and posted daily.'));
+      console.log(chalk.yellow('\n🤖 Scheduled videos are published automatically. Turn daily video making on or off on the dashboard.'));
+    });
+    server.on('error', error => {
+      console.error(chalk.red(error.code === 'EADDRINUSE'
+        ? `\n❌ Port ${PORT} is in use. Set PORT in .env to another number.`
+        : `\n❌ ${error.message}`));
+      process.exit(1);
     });
   }
 }

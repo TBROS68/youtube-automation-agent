@@ -1,5 +1,14 @@
 const axios = require('axios');
 const { Logger } = require('../utils/logger');
+const { AIService } = require('../utils/ai-service');
+const { LANGUAGES, normalizeLanguage } = require('../utils/language');
+
+const TOPIC_SCHEMA = {
+  type: 'object',
+  properties: { topic: { type: 'string', description: 'One specific video topic, under 100 characters' } },
+  required: ['topic'],
+  additionalProperties: false
+};
 
 class ContentStrategyAgent {
   constructor(db, credentials) {
@@ -9,6 +18,7 @@ class ContentStrategyAgent {
     this.trendingTopics = [];
     this.competitorData = [];
     this.contentCalendar = [];
+    this.ai = new AIService(credentials);
   }
 
   async initialize() {
@@ -46,6 +56,11 @@ class ContentStrategyAgent {
   }
 
   async fetchYouTubeTrends() {
+    if (!this.credentials.isYouTubeConfigured()) {
+      this.logger.warn('YouTube is not connected, skipping trending topics');
+      return [];
+    }
+
     // Use YouTube API to fetch trending videos
     const youtube = this.credentials.getYouTubeClient();
     
@@ -71,6 +86,8 @@ class ContentStrategyAgent {
   }
 
   async analyzeCompetitors() {
+    if (!this.credentials.isYouTubeConfigured()) return [];
+
     const competitorChannels = (process.env.COMPETITOR_CHANNELS || '').split(',');
     const competitorData = [];
 
@@ -160,7 +177,7 @@ class ContentStrategyAgent {
     
     return text
       .toLowerCase()
-      .replace(/[^\w\s]/g, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, '')
       .split(/\s+/)
       .filter(word => word.length > 3 && !stopWords.includes(word));
   }
@@ -202,22 +219,26 @@ class ContentStrategyAgent {
       .slice(0, 50);
   }
 
-  async generateContentStrategy(requestedTopic = null) {
+  /**
+   * Options: language, format, niche, channelName, audience. Without a requested topic
+   * the AI proposes one inside the niche; without a niche the top trending topic is used.
+   */
+  async generateContentStrategy(requestedTopic = null, options = {}) {
     try {
       let topic, angle, targetAudience, contentType;
 
+      const language = normalizeLanguage(options.language);
       if (requestedTopic) {
         topic = requestedTopic;
-        angle = await this.generateAngle(topic);
+      } else if (options.niche) {
+        topic = await this.proposeTopic(options.niche, language);
       } else {
-        // Select from trending topics
-        const selectedTopic = this.selectOptimalTopic();
-        topic = selectedTopic.topic;
-        angle = await this.generateAngle(topic);
+        topic = this.selectOptimalTopic().topic;
       }
+      angle = this.generateAngle(topic, language);
 
       // Determine target audience
-      targetAudience = await this.identifyTargetAudience(topic);
+      targetAudience = options.audience || await this.identifyTargetAudience(topic);
 
       // Select content type
       contentType = this.selectContentType(topic);
@@ -228,6 +249,9 @@ class ContentStrategyAgent {
         angle,
         targetAudience,
         contentType,
+        language,
+        format: options.format,
+        channelName: options.channelName,
         keywords: this.extractKeywords(topic),
         estimatedViews: this.predictViews(topic),
         bestPublishTime: this.calculateBestPublishTime(),
@@ -260,17 +284,37 @@ class ContentStrategyAgent {
     return scoredTopics[0] || { topic: 'Technology Trends', score: 1 };
   }
 
-  async generateAngle(topic) {
-    // Generate unique angle for the topic
-    const angles = [
-      `The Ultimate Guide to ${topic}`,
-      `${topic}: What Nobody Is Telling You`,
-      `How ${topic} Will Change Everything in 2025`,
-      `The Hidden Truth About ${topic}`,
-      `${topic} Explained in 5 Minutes`,
-      `Why ${topic} Is More Important Than You Think`,
-      `${topic}: Expert Secrets Revealed`,
-      `The Complete ${topic} Tutorial for Beginners`
+  async proposeTopic(niche, language) {
+    const recent = await this.db.getRecentTopics(30);
+    const trending = this.trendingTopics.slice(0, 15).map(item => item.topic);
+    const { data } = await this.ai.generateJSON({
+      system: 'You plan videos for a YouTube channel. Propose one specific topic that fits the niche and that '
+        + 'viewers search for all year round. Do not propose news, because you cannot look up current events.',
+      user: [
+        `Niche: ${niche}`,
+        `Language of the topic: ${LANGUAGES[language].name}`,
+        `Already covered, do not repeat: ${recent.join('; ') || 'nothing yet'}`,
+        `Words trending on YouTube, use only if they fit the niche: ${trending.join(', ') || 'unknown'}`
+      ].join('\n'),
+      schemaName: 'video_topic',
+      schema: TOPIC_SCHEMA
+    });
+    const topic = data.topic.trim();
+    if (!topic) throw new Error('The AI model did not propose a topic');
+    return topic;
+  }
+
+  generateAngle(topic, language) {
+    const angles = language === 'vi' ? [
+      `${topic}: những điều cơ bản cần biết`,
+      `${topic} giải thích dễ hiểu`,
+      `Những hiểu lầm hay gặp về ${topic}`,
+      `${topic} cho người mới bắt đầu`
+    ] : [
+      `${topic}: the essentials`,
+      `${topic} explained simply`,
+      `Common misunderstandings about ${topic}`,
+      `${topic} for beginners`
     ];
 
     return angles[Math.floor(Math.random() * angles.length)];

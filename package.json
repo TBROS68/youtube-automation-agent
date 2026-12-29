@@ -1,13 +1,19 @@
 {
   "name": "youtube-automation-agent",
-  "version": "1.0.0",
-  "description": "Fully automated YouTube channel management system with specialized AI agents",
+  "version": "2.0.0",
+  "description": "YouTube channel automation with the LumReels video studio built in",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "postinstall": "node scripts/install-studio.js",
+    "studio:install": "node scripts/install-studio.js",
+    "studio:cli": "node studio/cli.mjs",
+    "studio:mcp": "node studio/mcp/server.mjs",
+    "test:all": "node --test test/*.test.js tests/*.test.js",
     "setup": "node setup.js",
     "scheduler": "node schedules/daily-automation.js",
     "test": "node test.js",
+    "test:video": "node test/slideshow-video.js",
     "agent:strategy": "node agents/content-strategy-agent.js",
     "agent:script": "node agents/script-writer-agent.js",
     "agent:thumbnail": "node agents/thumbnail-designer-agent.js",
@@ -15,9 +21,12 @@
     "agent:production": "node agents/production-management-agent.js",
     "agent:publishing": "node agents/publishing-scheduling-agent.js",
     "agent:analytics": "node agents/analytics-optimization-agent.js",
+    "test:publishing": "node --test tests/publishing.test.js",
     "workflow:daily": "node workflows/daily-content-pipeline.js",
     "workflow:weekly": "node workflows/weekly-strategy-review.js",
+    "test:script": "node --test test/script-writer-agent.test.js",
     "db:init": "node database/init.js",
+    "test:offline": "node --test test/offline-pipeline.test.js",
     "credentials:setup": "node utils/credential-manager.js setup"
   },
   "dependencies": {
@@ -38,6 +47,7 @@
     "openai": "^4.20.0",
     "playwright": "^1.54.2",
     "replicate": "^1.0.1",
+    "sharp": "^0.33.5",
     "sqlite3": "^5.1.6",
     "winston": "^3.11.0"
   },
@@ -45,6 +55,6 @@
     "nodemon": "^3.0.2"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }

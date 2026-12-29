@@ -2,6 +2,7 @@ const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
+const { titleOverlay } = require('../utils/title-thumbnail');
 
 class ThumbnailDesignerAgent {
   constructor(db, credentials) {
@@ -103,6 +104,7 @@ class ThumbnailDesignerAgent {
     
     return {
       title: this.formatThumbnailTitle(script.title),
+      fullTitle: script.title,
       style: baseConcept.style,
       primaryText: this.extractPrimaryText(script.title),
       secondaryText: this.generateSecondaryText(script),
@@ -253,45 +255,9 @@ class ThumbnailDesignerAgent {
   async addTextOverlay(imagePath, concept) {
     const outputPath = path.join(__dirname, '..', 'uploads', 'thumbnails', `thumbnail_final_${Date.now()}.png`);
     
-    // Create text overlay SVG
-    const textSvg = `
-      <svg width="1280" height="720">
-        <style>
-          .primary { 
-            fill: ${concept.colors.accent === 'white' ? 'white' : 'black'}; 
-            font-size: 120px; 
-            font-weight: bold; 
-            font-family: Arial, sans-serif;
-            text-anchor: middle;
-          }
-          .secondary { 
-            fill: ${concept.colors.accent}; 
-            font-size: 60px; 
-            font-weight: bold; 
-            font-family: Arial, sans-serif;
-            text-anchor: middle;
-          }
-          .shadow {
-            fill: black;
-            opacity: 0.5;
-          }
-        </style>
-        
-        <!-- Shadow -->
-        <text x="642" y="302" class="primary shadow">${concept.primaryText}</text>
-        <text x="642" y="402" class="secondary shadow">${concept.secondaryText}</text>
-        
-        <!-- Main text -->
-        <text x="640" y="300" class="primary">${concept.primaryText}</text>
-        <text x="640" y="400" class="secondary">${concept.secondaryText}</text>
-      </svg>
-    `;
-    
-    const textOverlay = await sharp(Buffer.from(textSvg)).png().toBuffer();
-    
     await sharp(imagePath)
       .composite([{
-        input: textOverlay,
+        input: titleOverlay(concept.fullTitle),
         top: 0,
         left: 0
       }])

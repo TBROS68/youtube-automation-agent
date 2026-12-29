@@ -2,11 +2,17 @@ const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
+const { studioJobFromScript, narrationPlan, fitNarration, chooseTemplate, captionsFromNarration } = require('../utils/studio-content');
+const { thumbnailFromVideo, videoSeconds } = require('../utils/title-thumbnail');
+const { normalizeLanguage } = require('../utils/language');
+
+const RENDERERS = ['auto', 'studio', 'slideshow'];
 
 class ProductionManagementAgent {
-  constructor(db, credentials) {
+  constructor(db, credentials, studio = null) {
     this.db = db;
     this.credentials = credentials;
+    this.studio = studio;
     this.logger = new Logger('ProductionManagement');
     this.pipeline = [];
     this.assets = new Map();
@@ -44,7 +50,11 @@ class ProductionManagementAgent {
     }
   }
 
-  async processContent(contentData) {
+  /**
+   * contentData.renderer: "studio" (LumReels only), "slideshow" (images and narration only)
+   * or "auto", which tries LumReels first. onProgress receives a short status text.
+   */
+  async processContent(contentData, onProgress = () => {}) {
     try {
       this.logger.info('Processing content for production...');
       
@@ -61,8 +71,10 @@ class ProductionManagementAgent {
         seo,
         status: 'processing',
         assets: {
+          title: script.title,
+          seo,
           script: await this.processScript(script),
-          thumbnail: await this.processThumbnail(thumbnail),
+          thumbnail: null, // Will be generated later
           audio: null, // Will be generated later
           video: null, // Will be generated later
           captions: null // Will be generated later
@@ -70,7 +82,7 @@ class ProductionManagementAgent {
         timeline: {
           created: new Date().toISOString(),
           scriptReady: new Date().toISOString(),
-          thumbnailReady: new Date().toISOString(),
+          thumbnailReady: null,
           audioGenerated: null,
           videoGenerated: null,
           captionsGenerated: null,
@@ -88,17 +100,15 @@ class ProductionManagementAgent {
       // Save to database
       await this.db.saveProductionData(productionData);
       
-      // Generate video content
-      await this.generateVideoContent(productionData);
-      
-      // Generate audio narration
-      await this.generateAudioNarration(productionData);
-      
-      // Generate captions
-      await this.generateCaptions(productionData);
-      
-      // Final assembly
-      await this.assembleVideo(productionData);
+      const renderer = this.getRenderer(contentData.renderer);
+      let rendered = false;
+      if (renderer !== 'slideshow') {
+        rendered = await this.renderInStudio(productionData, contentData.templateId, renderer === 'studio', onProgress);
+      }
+      if (!rendered) {
+        onProgress('slideshow');
+        await this.renderSlideshow(productionData, thumbnail);
+      }
       
       // Mark as ready
       productionData.status = 'ready';
@@ -112,6 +122,141 @@ class ProductionManagementAgent {
       this.logger.error('Failed to process content:', error);
       throw error;
     }
+  }
+
+  getRenderer(requested) {
+    const renderer = requested || (process.env.VIDEO_RENDERER || 'auto').trim().toLowerCase();
+    if (!RENDERERS.includes(renderer)) {
+      throw new Error(`Unknown video renderer "${renderer}". Use one of: ${RENDERERS.join(', ')}`);
+    }
+    return renderer;
+  }
+
+  // Returns false when LumReels could not make the video and a slideshow may be tried instead
+  async renderInStudio(productionData, templateId, required, onProgress) {
+    try {
+      if (!this.studio) throw new Error('LumReels is not running');
+      if (!await this.studio.sceneEngine()) {
+        throw new Error('LumReels has no AI set up. Open the video studio and choose "Kiểm tra máy"');
+      }
+
+      const { script, strategy } = productionData;
+      const template = templateId || chooseTemplate(await this.studio.listTemplates(), strategy.topic).id;
+      const voice = await this.studio.hasVoice(normalizeLanguage(script.language));
+      const job = await this.studio.makeVideo(
+        studioJobFromScript(script, { templateId: template, channelName: strategy.channelName, voice }),
+        update => onProgress(update.status)
+      );
+
+      const { assets, timeline } = productionData;
+      assets.studioJob = { ref: `job/${job.id}`, templateId: template };
+      const narration = await this.narrate(job, script, voice, onProgress).catch(error => {
+        this.logger.warn(`The video has no spoken narration: ${error.message}`);
+        assets.narrationError = error.message;
+        return [];
+      });
+      assets.finalVideo = await this.saveStudioVideo(productionData.id, job.links.mp4);
+      assets.thumbnail = await this.makeVideoThumbnail(productionData.id, assets.finalVideo.path, script.title);
+      timeline.videoGenerated = timeline.thumbnailReady = new Date().toISOString();
+
+      if (narration.length) {
+        timeline.audioGenerated = new Date().toISOString();
+        await this.saveCaptions(
+          productionData, captionsFromNarration(narration, assets.finalVideo.durationSeconds)
+        );
+      }
+      return true;
+    } catch (error) {
+      if (required) throw error;
+      this.logger.warn(`LumReels did not make the video, trying a slideshow: ${error.message}`);
+      productionData.assets.studioError = error.message;
+      return false;
+    }
+  }
+
+  // The lines spoken in the video, adding them when LumReels has not
+  async narrate(job, script, hasVoice, onProgress) {
+    if (!hasVoice) throw new Error('No voice is installed. Run: pip install vieneu edge-tts');
+    const present = await this.studio.narrationOf(job);
+    if (present.length) return present;
+
+    const lines = fitNarration(narrationPlan(script), job.output.duration);
+    if (!lines) throw new Error('The video came out too short for the script');
+    onProgress('narrating');
+    await this.studio.addNarration(job, lines);
+    return lines;
+  }
+
+  async saveStudioVideo(productionId, route) {
+    const videoPath = path.join(__dirname, '..', 'data', 'videos', `${productionId}_final.mp4`);
+    await this.studio.download(route, videoPath);
+    const { size } = await fs.stat(videoPath);
+    return {
+      path: videoPath,
+      fileSize: size,
+      durationSeconds: await videoSeconds(videoPath),
+      generatedWith: 'LumReels',
+      format: 'mp4'
+    };
+  }
+
+  async makeVideoThumbnail(productionId, videoPath, title) {
+    try {
+      const thumbnailPath = path.join(__dirname, '..', 'data', 'assets', `${productionId}_thumbnail.jpg`);
+      return await thumbnailFromVideo(videoPath, title, thumbnailPath);
+    } catch (error) {
+      this.logger.warn(`No thumbnail was made, YouTube will pick one: ${error.message}`);
+      return null;
+    }
+  }
+
+  /** Take a video already finished in LumReels (made, edited or cut there) into the channel. */
+  async importFromStudio({ ref, title, description, language }, seoOptimizer) {
+    const video = (await this.studio.listVideos()).find(item => item.ref === ref);
+    if (!video) throw Object.assign(new Error('That video is not in the studio any more'), { status: 404 });
+
+    // A video this app ordered has the order as its caption, so its earlier description is used
+    const earlier = (await this.db.getRecentProductions(200))
+      .find(item => item.assets.studioJob?.ref === ref && item.assets.seo);
+    if (earlier) description = description || earlier.assets.seo.description;
+
+    const id = this.generateProductionId();
+    const name = (title || video.title || '').trim() || ref;
+    const finalVideo = await this.saveStudioVideo(id, video.mp4);
+    const thumbnail = await this.makeVideoThumbnail(id, finalVideo.path, name);
+
+    const topic = name.slice(0, 100);
+    const seo = await seoOptimizer.optimize(
+      { title: name, fullScript: description || video.caption || name, introduction: { valueProposition: video.caption || name } },
+      { topic, keywords: topic.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [], contentType: 'Imported', language }
+    );
+    if (description) seo.description = description.slice(0, 4900).replace(/[<>]/g, '');
+
+    const now = new Date().toISOString();
+    const production = {
+      id,
+      script: { title: name },
+      seo,
+      status: 'ready',
+      assets: { title: name, seo, finalVideo, thumbnail, captions: null, studioJob: { ref } },
+      timeline: { created: now, readyForUpload: now },
+      scheduledPublishTime: this.calculatePublishTime({}),
+      priority: 50,
+      estimatedDuration: `${Math.round(finalVideo.durationSeconds)}s`
+    };
+    this.pipeline.push(production);
+    await this.db.saveProductionData(production);
+    this.logger.info(`Imported ${ref} as ${id}`);
+    return production;
+  }
+
+  async renderSlideshow(productionData, thumbnail) {
+    productionData.assets.thumbnail = await this.processThumbnail(thumbnail);
+    productionData.timeline.thumbnailReady = new Date().toISOString();
+    await this.generateVideoContent(productionData);
+    await this.generateAudioNarration(productionData);
+    await this.generateCaptions(productionData);
+    await this.assembleVideo(productionData);
   }
 
   generateProductionId() {
@@ -160,8 +305,8 @@ class ProductionManagementAgent {
     
     // Add main content
     if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach((section, index) => {
-        ttsText += `Section ${index + 1}: ${section.title}\n`;
+      script.mainContent.sections.forEach(section => {
+        ttsText += `${section.title}.\n`;
         
         if (Array.isArray(section.content)) {
           section.content.forEach(line => {
@@ -212,37 +357,41 @@ class ProductionManagementAgent {
       const script = thumbnail.script || { title: 'Ethereal Dreamscript Video' };
       const aiThumbnail = await this.aiVideoGenerator.generateThumbnail(script, 'ethereal');
       
-      return {
-        path: aiThumbnail.path,
-        originalPath: thumbnail.path,
-        dimensions: aiThumbnail.dimensions,
-        fileSize: aiThumbnail.fileSize,
-        generatedWith: 'AI'
-      };
-    } catch (error) {
-      this.logger.error('AI thumbnail generation failed:', error);
-      
-      // Fallback to original processing
-      const productionThumbnailPath = path.join(
-        __dirname, '..', 'data', 'assets', 
-        `thumbnail_${Date.now()}.jpg`
-      );
-      
-      if (thumbnail.path && await fs.access(thumbnail.path).then(() => true).catch(() => false)) {
-        const originalBuffer = await fs.readFile(thumbnail.path);
-        await fs.writeFile(productionThumbnailPath, originalBuffer);
-      } else {
-        // Create placeholder
-        await fs.writeFile(productionThumbnailPath + '.placeholder', 'Thumbnail placeholder');
+      if (!aiThumbnail.simulated) {
+        return {
+          path: aiThumbnail.path,
+          originalPath: thumbnail.path,
+          dimensions: aiThumbnail.dimensions,
+          fileSize: aiThumbnail.fileSize,
+          generatedWith: 'AI'
+        };
       }
       
-      return {
-        path: productionThumbnailPath,
-        originalPath: thumbnail.path,
-        dimensions: thumbnail.dimensions || { width: 1792, height: 1024 },
-        fileSize: thumbnail.fileSize || 0
-      };
+      this.logger.warn('No AI thumbnail available, using the designed thumbnail instead');
+    } catch (error) {
+      this.logger.error('AI thumbnail generation failed:', error);
     }
+    
+    // Fallback to the thumbnail made by the designer agent
+    const productionThumbnailPath = path.join(
+      __dirname, '..', 'data', 'assets', 
+      `thumbnail_${Date.now()}.jpg`
+    );
+    
+    if (thumbnail.path && await fs.access(thumbnail.path).then(() => true).catch(() => false)) {
+      const originalBuffer = await fs.readFile(thumbnail.path);
+      await fs.writeFile(productionThumbnailPath, originalBuffer);
+    } else {
+      // Create placeholder
+      await fs.writeFile(productionThumbnailPath + '.placeholder', 'Thumbnail placeholder');
+    }
+    
+    return {
+      path: productionThumbnailPath,
+      originalPath: thumbnail.path,
+      dimensions: thumbnail.dimensions || { width: 1792, height: 1024 },
+      fileSize: thumbnail.fileSize || 0
+    };
   }
 
   calculatePublishTime(strategy) {
@@ -414,7 +563,13 @@ class ProductionManagementAgent {
       const ttsText = await fs.readFile(productionData.assets.script.ttsPath, 'utf8');
       
       // Generate audio using AI TTS
-      await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
+      const resultPath = await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
+      
+      // Without a voice service the generator writes a placeholder file instead of audio
+      if (resultPath !== audioPath) {
+        this.logger.warn('No narration was generated: OPENAI_API_KEY is not set');
+        return await this.simulateAudioGeneration(productionData);
+      }
       
       productionData.assets.audio = {
         path: audioPath,
@@ -449,10 +604,12 @@ class ProductionManagementAgent {
   async generateCaptions(productionData) {
     this.logger.info('Generating captions...');
     
-    const captionsPath = path.join(__dirname, '..', 'data', 'captions', `${productionData.id}_captions.srt`);
-    
     // Generate SRT captions based on script timing
-    const captions = await this.createSRTCaptions(productionData);
+    return this.saveCaptions(productionData, await this.createSRTCaptions(productionData));
+  }
+
+  async saveCaptions(productionData, captions) {
+    const captionsPath = path.join(__dirname, '..', 'data', 'captions', `${productionData.id}_captions.srt`);
     
     await fs.mkdir(path.dirname(captionsPath), { recursive: true });
     await fs.writeFile(captionsPath, captions);
@@ -460,7 +617,7 @@ class ProductionManagementAgent {
     productionData.assets.captions = {
       path: captionsPath,
       format: 'srt',
-      language: 'en',
+      language: normalizeLanguage(productionData.script.language),
       autoGenerated: true
     };
     
@@ -558,16 +715,26 @@ class ProductionManagementAgent {
   async assembleVideo(productionData) {
     this.logger.info('Assembling final AI-generated video...');
     
+    if (productionData.assets.audio.simulated) {
+      this.logger.warn('No video was rendered because there is no narration; saved a placeholder');
+      return await this.simulateVideoAssembly(productionData);
+    }
+    
     try {
       const finalVideoPath = path.join(__dirname, '..', 'data', 'videos', `${productionData.id}_final.mp4`);
       
       // Use AI Video Generator to create the final video
-      await this.aiVideoGenerator.generateVideo(
+      const resultPath = await this.aiVideoGenerator.generateVideo(
         productionData.script,
         productionData.assets.video.visualAssets || [],
         productionData.assets.audio.path,
         finalVideoPath
       );
+      
+      // The generator logs why rendering failed and returns a placeholder path
+      if (resultPath !== finalVideoPath) {
+        return await this.simulateVideoAssembly(productionData);
+      }
       
       // Get file stats
       const stats = await fs.stat(finalVideoPath);
