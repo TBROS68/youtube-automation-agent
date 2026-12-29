@@ -1,0 +1,79 @@
+// Local pages that mimic the upload forms of TikTok Studio, YouTube Studio and X.
+// They only imitate the selectors the upload scripts use; they are not the real sites.
+const http = require('node:http');
+
+const pages = {
+  '/tiktokstudio/upload': `<!doctype html><body>
+    <input type="file" accept="video/*" onchange="document.getElementById('st').textContent = 'Uploaded (' + this.files[0].name + ')'">
+    <div id="st"></div>
+    <div data-e2e="caption_container"><div class="public-DraftEditor-content" contenteditable="true">old caption</div></div>
+    <button data-e2e="post_video_button" onclick="post()">Post</button>
+    <script>
+      function post() {
+        fetch('/record?caption=' + encodeURIComponent(document.querySelector('[contenteditable]').innerText));
+        location.href = '/tiktokstudio/content';
+      }
+    </script></body>`,
+  '/tiktokstudio/content': '<!doctype html><body><h1>Content</h1><a href="/@test/video/7300000000000000001">clip</a></body>',
+  '/login': '<!doctype html><body><button>Log in</button></body>',
+
+  '/upload': `<!doctype html><body>
+    <input type="file" onchange="document.getElementById('dlg').hidden = false">
+    <div id="dlg" hidden>
+      <ytcp-video-metadata-editor><div id="title-textarea"><div id="textbox" contenteditable="true">clip</div></div></ytcp-video-metadata-editor>
+      <tp-yt-paper-radio-button name="VIDEO_MADE_FOR_KIDS_NOT_MFK" onclick="this.setAttribute('checked','')">No, not made for kids</tp-yt-paper-radio-button>
+      <button id="next-button" onclick="window.steps = (window.steps || 0) + 1">Next</button>
+      <tp-yt-paper-radio-button name="PUBLIC" onclick="this.setAttribute('checked','')">Public</tp-yt-paper-radio-button>
+      <button id="done-button" onclick="done()">Save</button>
+      <div id="share"></div>
+    </div>
+    <script>
+      function done() {
+        const d = document.getElementById('dlg');
+        fetch('/record?title=' + encodeURIComponent(document.getElementById('textbox').innerText)
+          + '&steps=' + (window.steps || 0)
+          + '&kids=' + document.querySelector('[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]').hasAttribute('checked')
+          + '&public=' + document.querySelector('[name=PUBLIC]').hasAttribute('checked'));
+        document.getElementById('share').innerHTML = '<a class="ytcp-video-info" href="https://youtube.com/shorts/abc123XYZ">link</a>';
+      }
+    </script></body>`,
+
+  '/compose/post': `<!doctype html><body>
+    <div role="dialog">
+      <div data-testid="tweetTextarea_0" contenteditable="true"></div>
+      <input data-testid="fileInput" type="file" onchange="document.getElementById('att').hidden = false; setTimeout(() => document.querySelector('[data-testid=tweetButton]').disabled = false, 500)">
+      <div data-testid="attachments" id="att" hidden><video></video></div>
+      <button data-testid="tweetButton" disabled onclick="post()">Post</button>
+    </div>
+    <script>
+      function post() {
+        fetch('/record?text=' + encodeURIComponent(document.querySelector('[data-testid=tweetTextarea_0]').innerText));
+        document.querySelector('[role=dialog]').remove();
+        document.body.insertAdjacentHTML('beforeend', '<div data-testid="toast">Your post was sent. <a href="/test/status/1800000000000000001">View</a></div>');
+      }
+    </script></body>`,
+  '/i/flow/login': '<!doctype html><body><h1>Sign in to X</h1></body>'
+};
+
+async function startFixtureSites() {
+  const records = [];
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/record') {
+      records.push(Object.fromEntries(u.searchParams));
+      res.end('ok');
+      return;
+    }
+    const page = pages[u.pathname];
+    res.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(page || 'not found');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    records,
+    close: () => new Promise(r => server.close(r))
+  };
+}
+
+module.exports = { startFixtureSites };
