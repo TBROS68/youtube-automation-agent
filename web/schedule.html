@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Lịch đăng</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; }
+  nav a { margin-right: 12px; }
+</style>
+</head>
+<body>
+<nav><a href="/factory/accounts">Tài khoản</a><a href="/factory/approval">Hàng chờ duyệt</a><a href="/factory/schedule">Lịch</a><a href="/factory/errors">Lỗi</a><a href="/factory/settings">Cài đặt</a></nav>
+<h1>Lịch đăng</h1>
+<table><thead><tr><th>Giờ đăng (UTC)</th><th>Video</th><th>Tài khoản</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+(async () => {
+  const [videos, accounts] = await Promise.all(['/factory/api/schedule', '/factory/api/accounts'].map(u => fetch(u).then(r => r.json())));
+  const byId = Object.fromEntries(accounts.map(a => [a.id, a]));
+  document.getElementById('rows').innerHTML = videos.map(v => {
+    const a = byId[v.accountId];
+    return `<tr><td>${esc(v.scheduledAt.replace('T', ' ').slice(0, 16))}</td><td>${esc(v.topic)}<br><small>${esc(v.id)}</small></td><td>${a ? esc(a.handle) + ' · ' + esc(a.platform) : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="3">Chưa có video nào trong lịch.</td></tr>';
+})();
+</script>
+</body>
+</html>

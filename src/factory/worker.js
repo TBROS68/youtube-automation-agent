@@ -8,56 +8,74 @@ const MAX_ATTEMPTS = 3; // per video, across routes
 const STOCK = 3; // videos per account kept ready (awaiting approval, approved or scheduled)
 const LOCK_TTL_MS = 30 * 60 * 1000; // aliasmode lock expires if the holder dies
 const POSTING_TIMEOUT_MS = 30 * 60 * 1000; // a video posting longer than this needs a human check
-const OWNER = process.pid + '-' + crypto.randomBytes(4).toString('hex');
-
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Only one aliasmode script at a time, across all worker processes (lock row in the db).
+// The lock is renewed while the job runs; if it is lost, lost() says so.
 async function withAliasLock(repo, fn, { ttlMs = LOCK_TTL_MS, waitMs = 250 } = {}) {
-  while (!(await repo.acquireLock('aliasmode', OWNER, ttlMs))) await sleep(waitMs);
+  const owner = crypto.randomBytes(8).toString('hex'); // unique per job, so parallel ticks in one process cannot share it
+  while (!(await repo.acquireLock('aliasmode', owner, ttlMs))) await sleep(waitMs);
+  let lost = false;
+  const beat = setInterval(() => {
+    repo.renewLock('aliasmode', owner, ttlMs).then(ok => { if (!ok) lost = true; }, () => {});
+  }, Math.max(50, Math.floor(ttlMs / 3)));
   try {
-    return await fn();
+    const result = await fn();
+    if (!(await repo.holdsLock('aliasmode', owner))) lost = true;
+    return { result, lost };
   } finally {
-    await repo.releaseLock('aliasmode', OWNER);
+    clearInterval(beat);
+    await repo.releaseLock('aliasmode', owner);
   }
 }
 
-async function setStatus(repo, video, to, fields = {}) {
-  transition(video, to);
-  return repo.updateVideo(video.id, { ...fields, status: video.status });
+// Change status only if the video is still posting under this claim.
+async function finishClaim(repo, video, token, to, fields = {}) {
+  transition({ status: 'posting' }, to);
+  const saved = await repo.finishClaim(video.id, token, to, fields);
+  if (!saved) console.warn('[worker] ' + video.id + ': claim lost, not writing ' + to);
+  return saved;
 }
 
 // Videos left in posting by a crashed worker: never retry blindly, the post may be live.
+// Uses the same clock as the claim (the tick's now).
 async function reviewStuckPosting(repo, now, timeoutMs) {
   const moved = [];
   for (const video of await repo.listVideos({ status: 'posting' })) {
-    const started = video.postingStartedAt ? new Date(video.postingStartedAt) : null;
+    const started = video.postingStartedAt ? new Date(video.postingStartedAt.split('#')[0]) : null;
     if (started && now - started < timeoutMs) continue;
     const error = 'stuck in posting since ' + (video.postingStartedAt || '?') + ': check the platform before retrying';
-    console.warn('[worker] ' + video.id + ' ' + error);
-    moved.push(await setStatus(repo, video, 'needs_review', { error }));
+    if (await repo.markStuck(video.id, video.postingStartedAt ?? null, error)) {
+      console.warn('[worker] ' + video.id + ' ' + error);
+      moved.push(await repo.getVideo(video.id));
+    }
   }
   return moved;
 }
 
-async function publishDue(repo, video, account, options, lockOpts) {
+async function publishDue(repo, video, account, now, options, lockOpts) {
   const attempts = (await repo.listPostAttempts(video.id)).length;
   if (attempts >= MAX_ATTEMPTS) return null;
   transition(video, 'posting');
-  if (!(await repo.claimVideo(video.id))) return null; // another worker got it
+  const token = await repo.claimVideo(video.id, now);
+  if (!token) return null; // another worker got it
 
   let route = account.route;
   // A logged-out aliasmode profile cannot post: go straight to zernio if the account has it.
   if (route === 'aliasmode' && account.status === 'needs_login') {
     if (!account.zernioAccountId) {
-      return setStatus(repo, video, 'failed', { error: 'account needs_login and has no zernioAccountId' });
+      return finishClaim(repo, video, token, 'failed', { error: 'account needs_login and has no zernioAccountId' });
     }
     route = 'zernio';
   }
 
-  const run = r => r === 'aliasmode'
-    ? withAliasLock(repo, () => publisher.attempt(repo, video, account, r, options), lockOpts)
-    : publisher.attempt(repo, video, account, r, options);
+  let lostLock = false;
+  const run = async r => {
+    if (r !== 'aliasmode') return publisher.attempt(repo, video, account, r, options);
+    const { result, lost } = await withAliasLock(repo, () => publisher.attempt(repo, video, account, r, options), lockOpts);
+    if (lost) lostLock = true;
+    return result;
+  };
 
   let result = await run(route);
   if (!result.ok && route === 'aliasmode' && result.needsLogin) {
@@ -69,18 +87,27 @@ async function publishDue(repo, video, account, options, lockOpts) {
     }
   }
 
-  if (result.ok) return setStatus(repo, video, 'posted', { postUrl: result.postUrl ?? null, error: null });
+  // The lock expired and someone else took it: we cannot trust this result.
+  if (lostLock) {
+    return finishClaim(repo, video, token, 'needs_review', { error: 'aliasmode lock lost during upload, may be live: ' + (result.error || '') });
+  }
+
+  if (result.ok) return finishClaim(repo, video, token, 'posted', { postUrl: result.postUrl ?? null, error: null });
 
   // The publish button was clicked but the result could not be confirmed: a human checks.
   if (result.unknown) {
-    return setStatus(repo, video, 'needs_review', { error: 'unknown result, may be live: ' + (result.error || '') });
+    return finishClaim(repo, video, token, 'needs_review', { error: 'unknown result, may be live: ' + (result.error || '') });
   }
 
-  video = await setStatus(repo, video, 'failed', { error: result.error || 'publish failed' });
+  const failed = await finishClaim(repo, video, token, 'failed', { error: result.error || 'publish failed' });
+  if (!failed) return null;
+  video = failed;
   const total = (await repo.listPostAttempts(video.id)).length;
   // Retry later, unless the failure needs a human (login, config) or attempts are used up.
   if (total < MAX_ATTEMPTS && !result.configError && !(account.status === 'needs_login' && !account.zernioAccountId)) {
-    video = await setStatus(repo, video, 'scheduled');
+    transition(video, 'scheduled');
+    await repo.db.run("UPDATE videos SET status = 'scheduled' WHERE id = ? AND status = 'failed'", [video.id]);
+    video = await repo.getVideo(video.id);
   }
   return video;
 }
@@ -107,7 +134,7 @@ async function tick(repo, { now = new Date(), generate = generateForAccount, sto
     if (!video.scheduledAt || new Date(video.scheduledAt) > now) continue;
     const account = await repo.getAccount(video.accountId);
     if (!account || account.status === 'paused') continue;
-    posted.push(await publishDue(repo, video, account, publishOptions, lockOpts));
+    posted.push(await publishDue(repo, video, account, now, publishOptions, lockOpts));
   }
   return posted.filter(Boolean);
 }

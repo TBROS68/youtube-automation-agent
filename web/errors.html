@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Lỗi</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+  td, th { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; vertical-align: top; }
+  nav a { margin-right: 12px; }
+  img { width: 90px; }
+  button { margin-right: 6px; }
+</style>
+</head>
+<body>
+<nav><a href="/factory/accounts">Tài khoản</a><a href="/factory/approval">Hàng chờ duyệt</a><a href="/factory/schedule">Lịch</a><a href="/factory/errors">Lỗi</a><a href="/factory/settings">Cài đặt</a></nav>
+<h1>Lỗi</h1>
+<p id="msg"></p>
+<h2>Video cần kiểm tra (needs_review)</h2>
+<table><thead><tr><th>Video</th><th>Tài khoản</th><th>Lỗi</th><th>Lần đăng cuối</th><th>Ảnh</th><th>Link</th><th></th></tr></thead><tbody id="review"></tbody></table>
+<h2>Tài khoản cần đăng nhập lại (needs_login)</h2>
+<ul id="login"></ul>
+<h2>Lỗi cấu hình / lỗi khác trên video</h2>
+<table><thead><tr><th>Video</th><th>Tài khoản</th><th>Trạng thái</th><th>Lỗi</th></tr></thead><tbody id="config"></tbody></table>
+<h2>Tài khoản chưa có khung giờ đăng</h2>
+<ul id="nowin"></ul>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const acc = a => a ? esc(a.handle) + ' · ' + esc(a.platform) : '';
+async function load() {
+  const e = await (await fetch('/factory/api/errors')).json();
+  document.getElementById('review').innerHTML = e.needsReview.map(v => `<tr>
+    <td>${esc(v.topic)}<br><small>${esc(v.id)}</small></td><td>${acc(v.account)}</td><td>${esc(v.error)}</td>
+    <td>${v.lastAttempt ? esc(v.lastAttempt.route) + ': ' + esc(v.lastAttempt.error || (v.lastAttempt.ok ? 'ok' : '')) : ''}</td>
+    <td>${v.lastAttempt?.screenshot ? '<a href="' + v.lastAttempt.screenshot + '" target="_blank"><img src="' + v.lastAttempt.screenshot + '"></a>' : ''}</td>
+    <td>${v.postUrl ? '<a href="' + esc(v.postUrl) + '" target="_blank">' + esc(v.postUrl) + '</a>' : ''}</td>
+    <td><button onclick="resolve('${esc(v.id)}', 'posted')">Đã lên</button><button onclick="resolve('${esc(v.id)}', 'reschedule')">Xếp lại</button></td></tr>`).join('') || '<tr><td colspan="7">Không có.</td></tr>';
+  document.getElementById('login').innerHTML = e.needsLogin.map(a => '<li>' + acc(a) + '</li>').join('') || '<li>Không có.</li>';
+  document.getElementById('config').innerHTML = e.configErrors.map(v => `<tr><td>${esc(v.id)}</td><td>${acc(v.account)}</td><td>${esc(v.status)}</td><td>${esc(v.error)}</td></tr>`).join('') || '<tr><td colspan="4">Không có.</td></tr>';
+  document.getElementById('nowin').innerHTML = e.noPostWindows.map(a => '<li>' + acc(a) + '</li>').join('') || '<li>Không có.</li>';
+}
+async function resolve(id, action) {
+  const body = { action };
+  if (action === 'posted') {
+    const url = prompt('Link bài đã lên (bỏ trống nếu không có):', '');
+    if (url === null) return;
+    if (url.trim()) body.postUrl = url.trim();
+  }
+  const res = await fetch('/factory/api/videos/' + id + '/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json();
+  document.getElementById('msg').textContent = res.ok ? id + ' → ' + out.status : 'Lỗi: ' + out.error;
+  load();
+}
+load();
+</script>
+</body>
+</html>

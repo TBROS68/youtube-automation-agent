@@ -311,19 +311,47 @@ function createRepo(db) {
       const video = await repo.getVideo(id);
       if (!video || video.status !== 'scheduled') return false;
       transition(video, 'posting');
-      const r = await db.run("UPDATE videos SET status = 'posting', postingStartedAt = ? WHERE id = ? AND status = 'scheduled'", [now.toISOString(), id]);
-      return r.changes === 1;
+      const token = now.toISOString() + '#' + crypto.randomBytes(4).toString('hex');
+      const r = await db.run("UPDATE videos SET status = 'posting', postingStartedAt = ? WHERE id = ? AND status = 'scheduled'", [token, id]);
+      return r.changes === 1 ? token : false;
     },
     // Cross-process lock. Takes it if free or expired. Returns true if this owner holds it.
     async acquireLock(name, owner, ttlMs, now = Date.now()) {
-      await db.run(
+      const r = await db.run(
         `INSERT INTO factory_locks (name, owner, expiresAt) VALUES (?, ?, ?)
          ON CONFLICT(name) DO UPDATE SET owner = excluded.owner, expiresAt = excluded.expiresAt
-         WHERE factory_locks.expiresAt <= ? OR factory_locks.owner = excluded.owner`,
+         WHERE factory_locks.expiresAt <= ?`,
         [name, owner, now + ttlMs, now]);
-      const row = await db.get('SELECT owner FROM factory_locks WHERE name = ?', [name]);
-      return row.owner === owner;
+      // 1 only if this call inserted the row or took over an expired one; a live lock is never re-granted, even to the same owner.
+      return r.changes === 1;
     },
+    // Heartbeat: extend the lock only if this owner still holds it.
+    async renewLock(name, owner, ttlMs, now = Date.now()) {
+      return (await db.run('UPDATE factory_locks SET expiresAt = ? WHERE name = ? AND owner = ?', [now + ttlMs, name, owner])).changes === 1;
+    },
+    async holdsLock(name, owner) {
+      const row = await db.get('SELECT owner FROM factory_locks WHERE name = ?', [name]);
+      return Boolean(row && row.owner === owner);
+    },
+    // Status change only if the video is still posting under this claim token.
+    async finishClaim(id, token, to, fields = {}) {
+      const video = await repo.getVideo(id);
+      if (!video || video.status !== 'posting' || video.postingStartedAt !== token) return null;
+      transition(video, to);
+      const sets = ['status = ?'];
+      const params = [to];
+      for (const f of ['postUrl', 'error', 'scheduledAt']) {
+        if (fields[f] !== undefined) { sets.push(f + ' = ?'); params.push(fields[f]); }
+      }
+      const r = await db.run(`UPDATE videos SET ${sets.join(', ')} WHERE id = ? AND status = 'posting' AND postingStartedAt = ?`, [...params, id, token]);
+      return r.changes === 1 ? repo.getVideo(id) : null;
+    },
+    // Stuck sweep: posting -> needs_review only if still the same claim.
+    async markStuck(id, token, error) {
+      const r = await db.run("UPDATE videos SET status = 'needs_review', error = ? WHERE id = ? AND status = 'posting' AND postingStartedAt IS ?", [error, id, token]);
+      return r.changes === 1;
+    },
+
     async releaseLock(name, owner) {
       await db.run('DELETE FROM factory_locks WHERE name = ? AND owner = ?', [name, owner]);
     },

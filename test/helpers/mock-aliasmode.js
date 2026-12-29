@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 
@@ -15,7 +15,7 @@ async function startMockAliasmode({ profiles = ['prof_test'], apiKey = null } = 
     if (running.has(id)) return running.get(id);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-aliasmode-'));
     const child = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0',
-      '--user-data-dir=' + dir, 'about:blank'], { stdio: 'ignore' });
+      '--user-data-dir=' + dir, 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
     const portFile = path.join(dir, 'DevToolsActivePort');
     for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await new Promise(r => setTimeout(r, 100));
     const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];
@@ -33,10 +33,18 @@ async function startMockAliasmode({ profiles = ['prof_test'], apiKey = null } = 
     const entry = running.get(id);
     if (!entry) return false;
     running.delete(id);
-    const exited = new Promise(r => entry.child.once('exit', r));
-    entry.child.kill();
-    await exited;
-    fs.rmSync(entry.dir, { recursive: true, force: true });
+    // Kill the whole process group (chrome forks children that keep writing the profile),
+    // then wait until the main process has really exited before removing the dir.
+    const exited = entry.child.exitCode === null && entry.child.signalCode === null
+      ? new Promise(r => entry.child.once('exit', r)) : null;
+    {
+      try {
+        if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(entry.child.pid), '/T', '/F'], { stdio: 'ignore' });
+        else process.kill(-entry.child.pid, 'SIGKILL');
+      } catch { entry.child.kill('SIGKILL'); }
+      if (exited) await exited;
+    }
+    await fs.promises.rm(entry.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     return true;
   };
 

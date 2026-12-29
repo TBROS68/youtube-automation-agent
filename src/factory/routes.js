@@ -1,8 +1,10 @@
+const fs = require('fs');
 const express = require('express');
 const path = require('path');
 const { openFactoryDb, createRepo } = require('./db');
 const approval = require('./approval');
 const settings = require('./settings');
+const errors = require('./errors');
 
 function createFactoryRouter(repo) {
   const router = express.Router();
@@ -55,6 +57,20 @@ function createFactoryRouter(repo) {
   }));
 
   const web = file => (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'web', file));
+  router.get('/errors', web('errors.html'));
+  router.get('/schedule', web('schedule.html'));
+  router.get('/api/errors', handler(async (req, res) => res.json(await errors.listErrors(repo))));
+  router.post('/api/videos/:id/review', handler(async (req, res) => res.json(await errors.resolveReview(repo, req.params.id, req.body || {}))));
+  router.get('/api/attempts/:id/screenshot', handler(async (req, res) => {
+    const a = await repo.getPostAttempt(req.params.id);
+    if (!a || !a.screenshotPath || !fs.existsSync(a.screenshotPath)) return missing(res, 'screenshot');
+    res.sendFile(path.resolve(a.screenshotPath));
+  }));
+  router.get('/api/schedule', handler(async (req, res) => {
+    const videos = (await repo.listVideos({ status: 'scheduled' })).filter(v => v.scheduledAt);
+    res.json(videos.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)));
+  }));
+
   router.get('/settings', web('settings.html'));
   router.get('/accounts', web('accounts.html'));
   router.get('/api/settings', handler(async (req, res) => res.json(settings.getSettings())));
