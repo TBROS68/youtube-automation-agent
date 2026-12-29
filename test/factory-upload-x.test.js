@@ -54,7 +54,7 @@ async function scheduled(account, fields) {
 
 test('x upload: writes text, attaches video, waits for post button, stores postUrl + screenshot', async () => {
   const client = await repo.createClient({ name: 'T' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'x', handle: '@t', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'x', handle: '@t', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'x fixture', caption: 'x fixture caption #test', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { x: { uploadUrl: site.url + '/compose/post' } });
   assert.equal(result.ok, true, result.error);
@@ -74,7 +74,7 @@ test('x upload: writes text, attaches video, waits for post button, stores postU
 
 test('x logged out -> needsLogin, screenshot saved, profile stopped', async () => {
   const client = await repo.createClient({ name: 'T2' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'x', handle: '@t2', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'x', handle: '@t2', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'logged out', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { x: { uploadUrl: site.url + '/i/flow/login' } });
   assert.equal(result.ok, false);

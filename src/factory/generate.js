@@ -26,16 +26,33 @@ const TEMPLATES = {
   ]
 };
 
-function makeScript(account, index) {
+function hash(str) {
+  let h = 2166136261;
+  for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+// Template and wording depend on the account id and the video index, so two accounts
+// with the same niche get different scripts. attempt > 0 varies the wording further.
+function makeScript(account, index, attempt = 0) {
   const lang = account.lang === 'en' ? 'en' : 'vi';
   const list = TEMPLATES[lang];
-  const t = list[index % list.length];
+  const seed = hash(account.id + ':' + index + ':' + attempt);
+  const t = list[seed % list.length];
   const niche = account.niche || (lang === 'en' ? 'this topic' : 'chủ đề này');
-  const topic = t.topic.replace('{niche}', niche);
-  const script = [topic, ...t.lines, t.cta].join('\n');
+  let topic = t.topic.replace('{niche}', niche);
+  const lines = [...t.lines];
+  // Rotate the order of the points, differently per account.
+  const shift = (seed >>> 8) % lines.length;
+  lines.push(...lines.splice(0, shift));
+  if (attempt > 0 || index >= list.length) {
+    const n = index + 1 + attempt;
+    topic = lang === 'en' ? `${topic} (part ${n})` : `${topic} (phần ${n})`;
+  }
+  const script = [topic, ...lines, t.cta].join('\n');
   const tag = niche.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-zA-Z0-9]/g, '');
   const hashtags = ['#' + tag, '#shorts', '#' + account.platform].filter(h => h.length > 1);
-  return { topic, script, lines: t.lines, cta: t.cta, caption: topic + ' ' + hashtags.join(' '), hashtags, lang };
+  return { topic, script, lines, cta: t.cta, caption: topic + ' ' + hashtags.join(' '), hashtags, lang };
 }
 
 function runLumreels(args) {
@@ -64,7 +81,10 @@ async function generateForAccount(repo, accountId, n, { render = renderStarter }
   const made = [];
   for (let i = 0; i < n; i++) {
     const k = existing + i;
-    const s = makeScript(account, k);
+    const used = new Set((await repo.listVideos()).map(v => v.script));
+    let s = makeScript(account, k);
+    for (let attempt = 1; used.has(s.script) && attempt < 50; attempt++) s = makeScript(account, k, attempt);
+    if (used.has(s.script)) throw new Error('could not make a unique script for ' + accountId);
     const styleId = pool[k % pool.length];
     let video = await repo.createVideo({ accountId, topic: s.topic, script: s.script, styleId, caption: s.caption, hashtags: s.hashtags });
     try {

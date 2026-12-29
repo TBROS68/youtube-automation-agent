@@ -73,8 +73,8 @@ test('account create / update / delete with defaults', async () => {
   assert.equal(u.timezone, 'UTC');
   assert.equal((await repo.listAccounts(c.id)).length, 1);
 
-  await assert.rejects(repo.createAccount({ clientId: c.id, platform: 'facebook', handle: 'x' }), /platform/);
-  await assert.rejects(repo.createAccount({ clientId: 'nope', platform: 'x', handle: 'x' }), /clientId/);
+  await assert.rejects(repo.createAccount({ clientId: c.id, platform: 'facebook', handle: 'x' , postWindows: ['07:00-09:00']}), /platform/);
+  await assert.rejects(repo.createAccount({ clientId: 'nope', platform: 'x', handle: 'x' , postWindows: ['07:00-09:00']}), /clientId/);
   await assert.rejects(repo.updateAccount(a.id, { postWindows: ['7am'] }), /postWindows/);
 
   assert.equal(await repo.deleteAccount(a.id), true);
@@ -84,7 +84,7 @@ test('account create / update / delete with defaults', async () => {
 
 test('deleting a client deletes its accounts', async () => {
   const c = await repo.createClient({ name: 'Khách D' });
-  const a = await repo.createAccount({ clientId: c.id, platform: 'x', handle: '@d' });
+  const a = await repo.createAccount({ clientId: c.id, platform: 'x', handle: '@d' , postWindows: ['07:00-09:00']});
   await repo.deleteClient(c.id);
   assert.equal(await repo.getAccount(a.id), undefined);
 });
@@ -94,7 +94,7 @@ test('http routes: create, update, delete clients and accounts', async () => {
   assert.equal(r.status, 201);
   const clientId = r.body.id;
 
-  r = await call('POST', '/accounts', { clientId, platform: 'youtube', handle: '@yt', postsPerDay: 1 });
+  r = await call('POST', '/accounts', { clientId, platform: 'youtube', handle: '@yt', postsPerDay: 1, postWindows: ['18:00-20:00'] });
   assert.equal(r.status, 201);
   const accountId = r.body.id;
 

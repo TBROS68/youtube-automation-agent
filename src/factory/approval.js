@@ -1,27 +1,32 @@
-const { transition } = require('./state');
+const { TRANSITIONS } = require('./state');
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
+// Status change + counter update happen in one transaction, and the UPDATE only
+// matches a video still awaiting approval, so parallel calls cannot double count.
 async function decide(repo, videoId, to) {
-  const video = await repo.getVideo(videoId);
-  if (!video) throw fail('video not found', 404);
-  try {
-    transition(video, to);
-  } catch (err) {
-    throw fail(err.message, 409);
-  }
-  return repo.updateVideo(videoId, { status: video.status });
+  if (!TRANSITIONS.awaiting_approval.includes(to)) throw new Error('bad decision ' + to);
+  return repo.db.transaction(async () => {
+    const video = await repo.getVideo(videoId);
+    if (!video) throw fail('video not found', 404);
+    const r = await repo.db.run("UPDATE videos SET status = ? WHERE id = ? AND status = 'awaiting_approval'", [to, videoId]);
+    if (r.changes !== 1) throw fail(`Invalid transition ${video.status} -> ${to}`, 409);
+    if (to === 'approved') {
+      await repo.db.run(
+        'UPDATE accounts SET approvedCount = approvedCount + 1, autoPost = (approvedCount + 1 >= 3) WHERE id = ?',
+        [video.accountId]);
+    }
+    return { video: await repo.getVideo(videoId), account: await repo.getAccount(video.accountId) };
+  });
 }
 
 async function approve(repo, videoId) {
-  const video = await decide(repo, videoId, 'approved');
-  const account = await repo.getAccount(video.accountId);
-  const updated = await repo.setApproval(account.id, account.approvedCount + 1);
-  return { video, account: updated };
+  return decide(repo, videoId, 'approved');
 }
 
 async function reject(repo, videoId) {
-  return { video: await decide(repo, videoId, 'rejected') };
+  const { video } = await decide(repo, videoId, 'rejected');
+  return { video };
 }
 
 async function queue(repo) {

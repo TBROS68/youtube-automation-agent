@@ -67,9 +67,28 @@ function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
     db.get(sql, params, (err, row) => err ? reject(err) : resolve(row)));
   const all = (sql, params = []) => new Promise((resolve, reject) =>
     db.all(sql, params, (err, rows) => err ? reject(err) : resolve(rows)));
+  db.configure('busyTimeout', 5000);
+  let chain = Promise.resolve();
+  // Run fn with exclusive access to this connection, inside BEGIN IMMEDIATE.
+  const transaction = fn => {
+    const runTx = async () => {
+      await run('BEGIN IMMEDIATE');
+      try {
+        const result = await fn();
+        await run('COMMIT');
+        return result;
+      } catch (err) {
+        await run('ROLLBACK');
+        throw err;
+      }
+    };
+    const next = chain.then(runTx, runTx);
+    chain = next.catch(() => {});
+    return next;
+  };
   const exec = sql => new Promise((resolve, reject) => db.exec(sql, err => err ? reject(err) : resolve()));
   const close = () => new Promise((resolve, reject) => db.close(err => err ? reject(err) : resolve()));
-  return { run, get, all, exec, close };
+  return { run, get, all, exec, close, transaction };
 }
 
 async function migrate(db) {
@@ -133,6 +152,8 @@ function windows(value) {
   if (!Array.isArray(value) || value.some(v => typeof v !== 'string' || !WINDOW.test(v))) {
     throw bad('postWindows must be a list like "07:00-09:00"');
   }
+  if (!value.length) throw bad('postWindows needs at least one window, e.g. "07:00-09:00"');
+  if (value.some(v => v.slice(0, 5) === v.slice(6, 11))) throw bad('postWindows start and end must differ');
   return JSON.stringify(value);
 }
 
@@ -192,6 +213,7 @@ function cleanAccount(input, creating) {
     if (a[f] !== undefined) a[f] = text(a[f], f) ?? '';
   }
   if (a.styleIds !== undefined) a.styleIds = stringList(a.styleIds, 'styleIds');
+  if (creating && a.postWindows === undefined) throw bad('postWindows is required, e.g. ["07:00-09:00"]');
   if (a.postWindows !== undefined) a.postWindows = windows(a.postWindows);
   if (a.timezone !== undefined) a.timezone = timezone(text(a.timezone, 'timezone', { required: true }));
   if (a.postsPerDay !== undefined && (!Number.isInteger(a.postsPerDay) || a.postsPerDay < 0)) {

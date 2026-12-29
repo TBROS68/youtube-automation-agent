@@ -17,7 +17,7 @@ before(async () => {
   db = await openFactoryDb(path.join(dir, 'factory.db'));
   repo = createRepo(db);
   const client = await repo.createClient({ name: 'K' });
-  account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@k' });
+  account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@k' , postWindows: ['07:00-09:00']});
   const app = express();
   app.use('/factory', express.json(), createFactoryRouter(repo));
   server = app.listen(0, '127.0.0.1');

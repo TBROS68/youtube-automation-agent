@@ -54,7 +54,7 @@ async function scheduled(account, fields) {
 
 test('youtube upload: attaches file, sets title, not-for-kids, public, stores postUrl + screenshot', async () => {
   const client = await repo.createClient({ name: 'T' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'youtube fixture', caption: 'youtube fixture caption', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { youtube: { uploadUrl: site.url + '/upload' } });
   assert.equal(result.ok, true, result.error);
@@ -74,7 +74,7 @@ test('youtube upload: attaches file, sets title, not-for-kids, public, stores po
 
 test('youtube logged out -> needsLogin, screenshot saved, profile stopped', async () => {
   const client = await repo.createClient({ name: 'T2' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t2', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@t2', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'logged out', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { youtube: { uploadUrl: site.url + '/login' } });
   assert.equal(result.ok, false);

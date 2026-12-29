@@ -20,25 +20,49 @@ function localDate(date, timeZone) {
   return new Date(date.getTime() + tzOffset(date, timeZone)).toISOString().slice(0, 10);
 }
 
-// Instant of local midnight starting the given local date.
-function localMidnight(ymd, timeZone) {
-  const guess = Date.parse(ymd + 'T00:00:00Z');
-  let t = guess - tzOffset(new Date(guess), timeZone);
-  t = guess - tzOffset(new Date(t), timeZone);
-  return t;
-}
-
+const prevDate = ymd => new Date(Date.parse(ymd + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
 const nextDate = ymd => new Date(Date.parse(ymd + 'T00:00:00Z') + DAY_MS).toISOString().slice(0, 10);
 const toMin = hhmm => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
+// Local wall-clock parts of an instant.
+function localParts(date, timeZone) {
+  const d = new Date(date.getTime() + tzOffset(date, timeZone));
+  return { ymd: d.toISOString().slice(0, 10), minute: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60 };
+}
+
+// Instant of a local wall-clock time (minutes after midnight of ymd, may be >= 1440 for the next day).
+// Returns null when that local time does not exist (spring-forward gap).
+function wallTimeToUtc(ymd, minute, timeZone) {
+  const days = Math.floor(minute / 1440);
+  const m = minute - days * 1440;
+  const date = days ? new Date(Date.parse(ymd + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10) : ymd;
+  const wanted = Date.parse(date + 'T00:00:00Z') + Math.round(m * 60) * 1000;
+  let t = wanted - tzOffset(new Date(wanted), timeZone);
+  t = wanted - tzOffset(new Date(t), timeZone);
+  const got = localParts(new Date(t), timeZone);
+  if (got.ymd !== date || Math.abs(got.minute - m) > 0.5) return null;
+  return t;
+}
+
+// "22:00-02:00" runs past midnight: end gets +24h. Windows with start === end are ignored.
+function parseWindows(postWindows) {
+  return postWindows
+    .filter(w => typeof w === 'string' && /^\d\d:\d\d-\d\d:\d\d$/.test(w))
+    .map(w => {
+      const a = toMin(w.slice(0, 5));
+      let b = toMin(w.slice(6, 11));
+      if (b <= a) b += 1440;
+      return [a, b];
+    })
+    .filter(([a, b]) => b !== a + 1440)
+    .sort((x, y) => x[0] - y[0]);
+}
+
 // Candidate slots for one local day: postsPerDay slots spread evenly over the windows,
 // each moved by a random jitter in [-7, +7] minutes but kept inside its window.
+// Each slot is built as a local wall-clock time and converted to UTC on its own (DST-safe).
 function slotsForDay(account, ymd, random = Math.random) {
-  const midnight = localMidnight(ymd, account.timezone);
-  const windows = account.postWindows
-    .map(w => [toMin(w.slice(0, 5)), toMin(w.slice(6, 11))])
-    .filter(([a, b]) => b > a)
-    .sort((a, b) => a[0] - b[0]);
+  const windows = parseWindows(account.postWindows);
   const total = windows.reduce((sum, [a, b]) => sum + (b - a), 0);
   const n = account.postsPerDay;
   const slots = [];
@@ -51,10 +75,21 @@ function slotsForDay(account, ymd, random = Math.random) {
     }
     const base = a + pos;
     const jitter = (random() * 2 - 1) * JITTER_MIN;
-    const minute = Math.min(Math.max(base + jitter, a), b - 1 / 60);
-    slots.push(new Date(midnight + Math.round(minute * 60) * 1000));
+    let minute = Math.min(Math.max(base + jitter, a), b - 1 / 60);
+    let t = wallTimeToUtc(ymd, minute, account.timezone);
+    // Nonexistent local time (DST gap): move forward to the first valid minute inside the window.
+    for (let step = 1; t === null && minute + step < b; step++) t = wallTimeToUtc(ymd, minute + step, account.timezone);
+    if (t !== null) slots.push(new Date(t));
   }
   return slots.sort((x, y) => x - y);
+}
+
+// The local day a scheduled time counts for. A time in the after-midnight part of an
+// overnight window counts for the day the window started.
+function slotDay(at, account) {
+  const { ymd, minute } = localParts(at, account.timezone);
+  const overnight = parseWindows(account.postWindows).some(([a, b]) => b > 1440 && minute < b - 1440);
+  return overnight ? prevDate(ymd) : ymd;
 }
 
 // Give each approved video of each active account a slot. Returns the scheduled videos.
@@ -65,13 +100,20 @@ async function scheduleApproved(repo, { now = new Date(), random = Math.random }
     const videos = await repo.listVideos({ accountId: account.id });
     const pending = videos.filter(v => v.status === 'approved');
     if (!pending.length) continue;
+    if (!parseWindows(account.postWindows).length) {
+      // No usable window: say so on the videos instead of silently never scheduling them.
+      const error = 'no valid postWindows on account ' + account.id;
+      console.warn('[scheduler] ' + account.handle + ': ' + error);
+      for (const v of pending) if (v.error !== error) await repo.updateVideo(v.id, { error });
+      continue;
+    }
 
     const used = new Map();
     const taken = new Set();
     for (const v of videos) {
       if (!COUNTED.includes(v.status) || !v.scheduledAt) continue;
       const at = new Date(v.scheduledAt);
-      const day = localDate(at, account.timezone);
+      const day = slotDay(at, account);
       used.set(day, (used.get(day) || 0) + 1);
       taken.add(at.getTime());
     }
@@ -85,7 +127,7 @@ async function scheduleApproved(repo, { now = new Date(), random = Math.random }
         const video = pending.shift();
         transition(video, 'scheduled');
         video.scheduledAt = slot.toISOString();
-        await repo.updateVideo(video.id, { status: video.status, scheduledAt: video.scheduledAt });
+        await repo.updateVideo(video.id, { status: video.status, scheduledAt: video.scheduledAt, error: null });
         used.set(day, (used.get(day) || 0) + 1);
         taken.add(slot.getTime());
         scheduled.push(video);
@@ -95,4 +137,4 @@ async function scheduleApproved(repo, { now = new Date(), random = Math.random }
   return scheduled;
 }
 
-module.exports = { scheduleApproved, slotsForDay, localDate, JITTER_MIN };
+module.exports = { scheduleApproved, slotsForDay, localDate, parseWindows, JITTER_MIN };

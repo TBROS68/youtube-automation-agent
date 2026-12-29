@@ -54,7 +54,7 @@ async function scheduled(account, fields) {
 
 test('tiktok upload: attaches file, writes caption, posts, stores postUrl + screenshot', async () => {
   const client = await repo.createClient({ name: 'T' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@t', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@t', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'tiktok fixture', caption: 'tiktok fixture caption #test', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { tiktok: { uploadUrl: site.url + '/tiktokstudio/upload' } });
   assert.equal(result.ok, true, result.error);
@@ -74,7 +74,7 @@ test('tiktok upload: attaches file, writes caption, posts, stores postUrl + scre
 
 test('tiktok logged out -> needsLogin, screenshot saved, profile stopped', async () => {
   const client = await repo.createClient({ name: 'T2' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@t2', aliasProfileId: 'prof_test' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'tiktok', handle: '@t2', aliasProfileId: 'prof_test' , postWindows: ['07:00-09:00']});
   const video = await scheduled(account, { topic: 'logged out', mp4Path: anyMp4() });
   const result = await publisher.publish(repo, video, account, 'aliasmode', { tiktok: { uploadUrl: site.url + '/login' } });
   assert.equal(result.ok, false);

@@ -72,7 +72,7 @@ test('zernio adapter publishes through lumreels and records postUrl in PostAttem
   const mp4 = path.join(dir, 'clip.mp4');
   fs.copyFileSync(findMp4(), mp4);
   const client = await repo.createClient({ name: 'Z' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@z', route: 'zernio', zernioAccountId: 'acc_yt_1' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@z', route: 'zernio', zernioAccountId: 'acc_yt_1' , postWindows: ['07:00-09:00']});
   let video = await repo.createVideo({ accountId: account.id, topic: 'factory zernio test', caption: 'factory zernio test', mp4Path: mp4 });
   for (const to of ['rendered', 'approved', 'scheduled']) {
     transition(video, to);
@@ -98,7 +98,7 @@ test('zernio adapter publishes through lumreels and records postUrl in PostAttem
 test('zernio failure is recorded and video becomes failed', async () => {
   const mp4 = path.join(dir, 'clip.mp4');
   const client = await repo.createClient({ name: 'Z2' });
-  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@z2', route: 'zernio', zernioAccountId: 'acc_does_not_exist' });
+  const account = await repo.createAccount({ clientId: client.id, platform: 'youtube', handle: '@z2', route: 'zernio', zernioAccountId: 'acc_does_not_exist' , postWindows: ['07:00-09:00']});
   const video = await repo.createVideo({ accountId: account.id, topic: 'bad account', mp4Path: mp4 });
   for (const to of ['rendered', 'approved', 'scheduled']) {
     transition(video, to);
