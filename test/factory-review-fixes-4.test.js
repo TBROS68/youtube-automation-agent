@@ -123,7 +123,9 @@ test('3: postUrl must be http(s) on input, and non-http(s) renders as plain text
   const shown = await reviewVideo({ postUrl: 'https://example.test/p/2' });
 
   // A bad URL already stored (e.g. written before this check) must not become a link.
-  const stored = await reviewVideo({ postUrl: 'javascript:alert(document.domain)' });
+  // The repo refuses to store it now, so write it straight to the db, as an old row would be.
+  const stored = await reviewVideo();
+  await db.run('UPDATE videos SET postUrl = ? WHERE id = ?', ['javascript:alert(document.domain)', stored.id]);
   const page = await browser.newPage();
   await page.goto(base + '/factory/errors');
   await page.waitForSelector('#review tr');

@@ -4,6 +4,12 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
+// postUrl is rendered as a link, so only http(s) URLs are ever stored.
+function httpUrlOrNull(u) {
+  if (u == null || u === '') return null;
+  try { return ['http:', 'https:'].includes(new URL(String(u)).protocol) ? String(u) : null; } catch { return null; }
+}
+
 const DEFAULT_PATH = path.join(__dirname, '..', '..', '..', 'data', 'factory.db');
 
 const MIGRATIONS = [
@@ -341,7 +347,7 @@ function createRepo(db) {
       const sets = ['status = ?'];
       const params = [to];
       for (const f of ['postUrl', 'error', 'scheduledAt']) {
-        if (fields[f] !== undefined) { sets.push(f + ' = ?'); params.push(fields[f]); }
+        if (fields[f] !== undefined) { sets.push(f + ' = ?'); params.push(f === 'postUrl' ? httpUrlOrNull(fields[f]) : fields[f]); }
       }
       const r = await db.run(`UPDATE videos SET ${sets.join(', ')} WHERE id = ? AND status = 'posting' AND postingStartedAt = ?`, [...params, id, token]);
       return r.changes === 1 ? repo.getVideo(id) : null;
@@ -369,6 +375,7 @@ function createRepo(db) {
       return (await db.all(sql, params)).map(videoFromRow);
     },
     async updateVideo(id, fields) {
+      if (fields.postUrl !== undefined) fields = { ...fields, postUrl: httpUrlOrNull(fields.postUrl) };
       await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt']));
       if (fields.hashtags) await db.run('UPDATE videos SET hashtags = ? WHERE id = ?', [JSON.stringify(fields.hashtags), id]);
       return repo.getVideo(id);
@@ -385,7 +392,7 @@ function createRepo(db) {
     },
     async finishPostAttempt(id, r) {
       await db.run('UPDATE post_attempts SET finishedAt = ?, ok = ?, postUrl = ?, error = ?, screenshotPath = ? WHERE id = ?',
-        [new Date().toISOString(), r.ok ? 1 : 0, r.postUrl ?? null, r.error ?? null, r.screenshotPath ?? null, id]);
+        [new Date().toISOString(), r.ok ? 1 : 0, httpUrlOrNull(r.postUrl), r.error ?? null, r.screenshotPath ?? null, id]);
       return repo.getPostAttempt(id);
     },
     async getPostAttempt(id) {
