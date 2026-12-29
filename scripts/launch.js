@@ -62,6 +62,8 @@ function openBrowser(url) {
 async function main() {
   process.chdir(ROOT);
   require('../utils/env');
+  // Saved by the Windows installer
+  if (process.env.EXTRA_PATH) process.env.PATH += path.delimiter + process.env.EXTRA_PATH;
   const { port, running } = await choosePort(Number(process.env.PORT) || 3456);
   const url = `http://localhost:${port}`;
   const show = () => {

@@ -73,7 +73,7 @@ function Find-Python {
     ForEach-Object { $_.FullName }
   foreach ($exe in $candidates) {
     if (-not $exe) { continue }
-    & $exe -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info < (3, 14) else 1)' 2>$null | Out-Null
+    & $exe -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { return $exe }
   }
 }
@@ -122,7 +122,7 @@ function Install-App {
   Update-SessionPath
   $git = Install-Missing 'Git' 'Git.Git' { Find-Exe 'git' } 'https://git-scm.com/download/win'
   $node = Install-Missing "Node.js $MinNode+" 'OpenJS.NodeJS.LTS' { Find-Node } 'https://nodejs.org'
-  Install-Missing 'FFmpeg' 'Gyan.FFmpeg' { Find-Exe 'ffmpeg' } 'https://www.gyan.dev/ffmpeg/builds/' | Out-Null
+  $ffmpeg = Install-Missing 'FFmpeg' 'Gyan.FFmpeg' { Find-Exe 'ffmpeg' } 'https://www.gyan.dev/ffmpeg/builds/'
   Install-Missing 'Google Chrome' 'Google.Chrome' { Find-Chrome } 'https://www.google.com/chrome/' | Out-Null
 
   Write-Step '3/5 Tải ứng dụng'
@@ -153,6 +153,8 @@ function Install-App {
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'studio\node_modules\hyperframes'))) {
     throw 'Xưởng video cài chưa xong. Kiểm tra mạng rồi chạy lại.'
   }
+  # Chương trình đang mở chưa biết PATH mới, nên ứng dụng tự nhớ chỗ của FFmpeg
+  if ((Invoke-Logged $node @((Join-Path $InstallDir 'scripts\set-env.js'), 'EXTRA_PATH', (Split-Path -Parent $ffmpeg))) -ne 0) { throw 'Không lưu được cài đặt.' }
   Write-Ok 'Đã cài thư viện'
 
   Write-Step '5/5 Giọng đọc'

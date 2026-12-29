@@ -185,8 +185,8 @@ install_chrome() {
 
 good_python() {
   local name
-  for name in python3 python3.13 python3.12 python3.11 python3.10; do
-    have "$name" && "$name" -c 'import sys, ensurepip, venv; sys.exit(0 if (3, 10) <= sys.version_info < (3, 14) else 1)' 2>/dev/null \
+  for name in python3 python3.14 python3.13 python3.12 python3.11 python3.10; do
+    have "$name" && "$name" -c 'import sys, ensurepip, venv; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null \
       && { command -v "$name"; return 0; }
   done
   return 1
@@ -196,7 +196,7 @@ install_voice() {
   local venv="$1" python
   if [ ! -x "$venv/bin/python" ]; then
     good_python >/dev/null || install_package Python python@3.12 'python3 python3-venv' 'python3' python
-    python="$(good_python)" || { note 'Không có Python từ 3.10 đến 3.13.'; return 1; }
+    python="$(good_python)" || { note 'Không có Python 3.10 trở lên.'; return 1; }
     run "$python" -m venv "$venv" || { note 'Không tạo được môi trường Python.'; return 1; }
   fi
   run "$venv/bin/python" -m pip install --upgrade edge-tts || { note 'Không cài được giọng đọc edge-tts.'; return 1; }
