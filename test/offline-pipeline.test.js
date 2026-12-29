@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const BLOCK_NETWORK = path.join(__dirname, 'helpers', 'block-network.js');
 const RUN_DAILY = path.join(__dirname, 'helpers', 'run-daily.js');
 const SOURCES = [
-  'agents', 'dashboard', 'database', 'schedules', 'utils',
+  'agents', 'dashboard', 'database', 'schedules', 'utils', 'src',
   'index.js', 'package.json', '.env.example'
 ];
 

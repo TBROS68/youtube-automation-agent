@@ -16,6 +16,7 @@ const { ContentPipeline } = require('./utils/content-pipeline');
 const { Studio } = require('./utils/studio');
 const { localOnly, studioProxy } = require('./utils/studio-proxy');
 const { createChannelRouter, youtubeCallback } = require('./utils/channel-routes');
+const { mountFactory } = require('./src/factory/routes');
 const chalk = require('chalk');
 const { name } = require('./package.json');
 
@@ -61,7 +62,7 @@ class YouTubeAutomationAgent {
       this.pipeline = new ContentPipeline(this.agents, this.db);
       
       // Setup API endpoints
-      this.setupAPI();
+      await this.setupAPI();
       
       // Initialize scheduler
       this.logger.info('Setting up automation scheduler...');
@@ -96,13 +97,14 @@ class YouTubeAutomationAgent {
     }
   }
 
-  setupAPI() {
+  async setupAPI() {
     // Bodies are parsed route by route: requests for LumReels must reach it untouched
     const json = express.json();
     this.app.use(localOnly(() => this.port));
     this.app.use('/channel', json, createChannelRouter(this));
     this.app.get('/oauth2callback', youtubeCallback(this));
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
+    await mountFactory(this.app);
     
     // Health check
     this.app.get('/health', (req, res) => {
