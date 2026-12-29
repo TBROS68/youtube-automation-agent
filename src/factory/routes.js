@@ -1,5 +1,7 @@
 const express = require('express');
+const path = require('path');
 const { openFactoryDb, createRepo } = require('./db');
+const approval = require('./approval');
 
 function createFactoryRouter(repo) {
   const router = express.Router();
@@ -39,6 +41,16 @@ function createFactoryRouter(repo) {
   }));
   router.delete('/api/accounts/:id', handler(async (req, res) => {
     (await repo.deleteAccount(req.params.id)) ? res.json({ ok: true }) : missing(res, 'account');
+  }));
+
+  router.get('/approval', (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'web', 'approval.html')));
+  router.get('/api/approval', handler(async (req, res) => res.json(await approval.queue(repo))));
+  router.post('/api/videos/:id/approve', handler(async (req, res) => res.json(await approval.approve(repo, req.params.id))));
+  router.post('/api/videos/:id/reject', handler(async (req, res) => res.json(await approval.reject(repo, req.params.id))));
+  router.get('/api/videos/:id/file', handler(async (req, res) => {
+    const v = await repo.getVideo(req.params.id);
+    if (!v || !v.mp4Path) return missing(res, 'video');
+    res.sendFile(path.resolve(v.mp4Path));
   }));
 
   return router;
