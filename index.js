@@ -17,6 +17,7 @@ const { Studio } = require('./utils/studio');
 const { localOnly, studioProxy } = require('./utils/studio-proxy');
 const { createChannelRouter, youtubeCallback } = require('./utils/channel-routes');
 const chalk = require('chalk');
+const { name } = require('./package.json');
 
 // LumReels can read files on this computer, so the app is only reachable from it
 const HOST = '127.0.0.1';
@@ -107,6 +108,8 @@ class YouTubeAutomationAgent {
     this.app.get('/health', (req, res) => {
       res.json({
         status: 'healthy',
+        app: name,
+        directory: __dirname,
         initialized: this.isInitialized,
         agents: Object.keys(this.agents),
         missingCredentials: this.credentials.getMissingCredentials(),

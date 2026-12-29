@@ -13,7 +13,7 @@ const YOUTUBE_ANSWERS = {
   failed: 'Không đăng nhập được YouTube. Kiểm lại Client ID và Client secret.'
 };
 const ERRORS = [
-  [/No voice is installed/, 'Chưa có giọng đọc. Cài Python, chạy "pip install vieneu edge-tts" rồi khởi động lại ứng dụng.'],
+  [/No voice is installed/, 'Chưa có giọng đọc. Chạy lại file cài đặt, hoặc cài Python và chạy "pip install vieneu edge-tts", rồi mở lại ứng dụng.'],
   [/No AI is set up|has no AI set up/, 'Chưa có AI. Mở Xưởng video, chọn Kiểm tra máy rồi dán khoá hoặc đăng nhập Claude Code.'],
   [/Another video is being made/, 'Đang làm một video khác. Chờ xong rồi làm tiếp.'],
   [/Give a topic/, 'Gõ chủ đề, hoặc điền "Kênh nói về gì" trong Cài đặt kênh để AI tự nghĩ.'],

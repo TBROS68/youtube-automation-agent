@@ -1,0 +1,3 @@
+# Kept byte for byte: cmd needs CRLF, also in files downloaded straight from GitHub
+install/*.cmd -text
+install/*.sh text eol=lf

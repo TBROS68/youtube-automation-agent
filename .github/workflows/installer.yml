@@ -1,0 +1,55 @@
+# Runs the installers on clean Windows, macOS and Linux machines, then opens the app they installed
+name: Installer
+
+on:
+  pull_request:
+    paths: ['install/**', 'scripts/**', 'package*.json', 'index.js', 'studio/package*.json', '.github/workflows/installer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          SETUP_NO_PAUSE: 1
+        run: install\KenhVideo-Setup.cmd -NoLaunch -Branch %BRANCH%
+
+      - name: Install again, as an update (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          SETUP_NO_PAUSE: 1
+        run: install\KenhVideo-Setup.cmd -NoLaunch -Branch %BRANCH%
+
+      - name: Install (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: bash install/install.sh --no-launch --branch "$BRANCH"
+
+      - name: Install again, as an update (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: bash install/install.sh --no-launch --branch "$BRANCH"
+
+      - name: Open the installed app and make a narrated video
+        shell: bash
+        run: node install/check-install.js
+
+      - name: Installer log
+        if: always()
+        shell: bash
+        run: tail -n 150 "$LOCALAPPDATA/KenhVideo/install.log" "$HOME/.kenh-video/install.log" 2>/dev/null || true

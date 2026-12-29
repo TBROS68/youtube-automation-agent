@@ -2,14 +2,27 @@
 
 Một ứng dụng chạy trên máy của bạn để làm video và đăng lên YouTube: AI viết kịch bản, [LumReels](https://github.com/TBROS68/lumreels) dựng video, rồi ứng dụng xếp lịch và tải lên kênh.
 
-## Cài và chạy
+## Cài đặt tự động
 
-Cần có:
+File cài tự thêm Node.js, FFmpeg, Chrome, Git, Python và giọng đọc nếu máy thiếu, tạo biểu tượng **Kenh Video** rồi mở ứng dụng. Cần khoảng 5 GB trống.
 
-- [Node.js](https://nodejs.org) 22 trở lên
-- [FFmpeg](https://ffmpeg.org/download.html) gọi được từ dòng lệnh
-- Google Chrome
-- Python kèm giọng đọc, nếu muốn video có lời: `pip install vieneu edge-tts`
+**Windows 10/11:** bấm chuột phải vào [KenhVideo-Setup.cmd](https://raw.githubusercontent.com/TBROS68/youtube-automation-agent/master/install/KenhVideo-Setup.cmd), chọn **Save link as**, rồi bấm đúp file vừa tải. File này chép sang máy khác dùng được luôn. Nếu Windows hiện cảnh báo SmartScreen, bấm **More info**, rồi **Run anyway**.
+
+**macOS** (cần có [Homebrew](https://brew.sh)) **và Linux:** mở Terminal và chạy
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TBROS68/youtube-automation-agent/master/install/install.sh | bash
+```
+
+**Cập nhật:** tắt ứng dụng rồi chạy lại file cài. Video, lịch đăng và cài đặt được giữ nguyên.
+
+**Chuyển sang máy khác:** mỗi máy có video, lịch đăng, khoá AI và kết nối YouTube riêng. File cài không mang theo những thứ này.
+
+**Gỡ:** xoá biểu tượng và thư mục `%LOCALAPPDATA%\KenhVideo` (Windows) hoặc `~/.kenh-video` (macOS, Linux). Video đã làm nằm trong đó, hãy chép ra trước.
+
+## Cài thủ công
+
+Cần Node.js 22 trở lên, FFmpeg, Google Chrome, và Python với `pip install vieneu edge-tts` nếu muốn video có lời.
 
 ```bash
 git clone https://github.com/TBROS68/youtube-automation-agent.git
@@ -66,7 +79,7 @@ Tất cả đều không bắt buộc.
 | --- | --- |
 | Port is in use | Đổi `PORT` trong `.env` |
 | Xưởng video chưa sẵn sàng | Chạy `npm run studio:install` rồi khởi động lại |
-| Video không có lời đọc | Cài giọng đọc (xem phần Cài và chạy) rồi khởi động lại |
+| Video không có lời đọc | Chạy lại file cài, hoặc cài giọng đọc như phần Cài thủ công, rồi khởi động lại |
 | Phải đăng nhập YouTube lại sau 7 ngày | Dự án Google Cloud đang ở chế độ Testing. Chuyển sang Production trong phần OAuth |
 
 ## Cho người sửa mã
@@ -77,6 +90,7 @@ agents/             chủ đề, kịch bản, SEO, ảnh bìa, sản xuất, đ
 utils/studio.js     chạy LumReels và gọi API của nó
 utils/studio-proxy.js  đưa LumReels lên cùng địa chỉ, chặn truy cập từ ngoài
 dashboard/          trang Kênh
+install/            file cài cho Windows, macOS, Linux
 studio/             LumReels, giữ nguyên bản gốc
 ```
 
