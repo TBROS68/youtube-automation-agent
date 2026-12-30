@@ -68,8 +68,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
       made.push(await repo.updateVideo(video.id, { status: video.status, error: 'blocked by safety filter: ' + bad.hits.join(', ') }));
       continue;
     }
+    let r;
     try {
-      const r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice, styles: pool });
+      r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice, styles: pool });
       // Store the style of the hook scene as rendered.
       if (r.styles && r.styles[0] !== styleId) video = await repo.updateVideo(video.id, { styleId: r.styles[0] });
       const mp4Path = path.join(VIDEO_DIR, video.id + '.mp4');
@@ -80,6 +81,8 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     } catch (err) {
       transition(video, 'failed');
       video = await repo.updateVideo(video.id, { status: video.status, error: err.message });
+    } finally {
+      if (r && r.tempDir) fs.rmSync(r.tempDir, { recursive: true, force: true });
     }
     made.push(video);
   }

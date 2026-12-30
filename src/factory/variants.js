@@ -288,11 +288,12 @@ async function renderScene(styleId, scene, lang, sec, voice) {
   const chat = styleId === 'chat';
   const title = chat ? (lang === 'en' ? 'Trending' : 'Xu hướng') : scene.title;
   const body = chat ? [scene.title, ...scene.lines] : scene.lines;
+  const defer = sec != null && Math.abs(sec - SCENE_SEC) > 0.01;
   const out = await runLumreels(['make', '--starter', styleId, '--title', safe(title), '--lines', body.map(safe).join('|'),
     '--cta', safe(scene.cta), '--lang', lang === 'en' ? 'en' : 'vi',
-    ...(voice && voice !== 'auto' ? ['--voice', voice] : []), '--json']);
+    ...(voice && voice !== 'auto' ? ['--voice', voice] : []), ...(defer ? ['--no-render'] : []), '--json']);
   const job = JSON.parse(out);
-  if (job.status !== 'done') throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
+  if (job.status !== (defer ? 'queued' : 'done')) throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
   const dir = path.join(STUDIO, 'jobs', job.id);
   if (Math.abs(sec - job.durationS) > 0.01) {
     stretchScene(dir, sec);
@@ -317,11 +318,17 @@ async function renderVariant(styleId, v) {
   }
   if (files.length === 1) return { jobId: path.basename(path.dirname(files[0])), mp4: files[0], styles: sceneStyles };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-variant-'));
-  const list = path.join(dir, 'list.txt');
-  fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\\\''")}'`).join('\n'));
-  const mp4 = path.join(dir, 'out.mp4');
-  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', mp4]);
-  return { jobId: files.map(f => path.basename(path.dirname(f))).join(','), mp4, styles: sceneStyles };
+  let handedOff = false;
+  try {
+    const list = path.join(dir, 'list.txt');
+    fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\\\''")}'`).join('\n'));
+    const mp4 = path.join(dir, 'out.mp4');
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', mp4]);
+    handedOff = true;
+    return { jobId: files.map(f => path.basename(path.dirname(f))).join(','), mp4, styles: sceneStyles, tempDir: dir };
+  } finally {
+    if (!handedOff) fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 module.exports = { makeVariant, renderVariant, renderScene, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };

@@ -520,6 +520,8 @@ try {
         audio: (({ music, voice, sfx }) => ({ ...(music ? { music } : {}), ...(voice ? { voice } : {}), ...(sfx !== undefined ? { sfx } : {}) }))(audioOpts()) });
     } catch (e) { console.error('Lỗi: ' + e.message); process.exit(2); }
     const p = jobPaths(job.id);
+    // The caller can adjust the timeline before the only render.
+    if (opt['no-render']) { if (opt.json) out({ ...job, paths: p }); else console.log(job.id); process.exit(0); }
     const done = await runJob(job.id);
     if (opt.json) out({ ...done, paths: p });
     else {
