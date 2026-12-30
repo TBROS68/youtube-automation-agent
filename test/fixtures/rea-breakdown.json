@@ -1,0 +1,1129 @@
+{
+ "schema": "rea_video.breakdown.v1",
+ "tool": {
+  "name": "rea-video",
+  "version": "0.1.0"
+ },
+ "source": {
+  "path": "x.mp4",
+  "filename": "x.mp4",
+  "sha256_head": "df36aeaa26cf45d67d45d097ed12ec111afc8cdaac18b3b40765f2f83c890add",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30.0,
+  "duration": 40.0,
+  "vcodec": "h264",
+  "aspect_ratio": "9:16",
+  "has_audio": true,
+  "rotation": 0
+ },
+ "summary": {
+  "duration": 40.0,
+  "shots": 1,
+  "verdict": "code / template render 100%; audio: music 117.5BPM (to confirm, leaning stock library music) + 39 possible sound effects (unconfirmed signal candidates)",
+  "production_mix": [
+   {
+    "label": "code_render",
+    "label_zh": "code / template render",
+    "seconds": 40.0,
+    "ratio": 1.0
+   }
+  ],
+  "overlay_kinds": [],
+  "confidence": 0.784,
+  "transitions": {
+   "start": 1
+  },
+  "avg_shot_s": 40.0,
+  "real_material": {
+   "shots": [],
+   "seconds": 0,
+   "ratio": 0.0,
+   "kinds": {}
+  },
+  "references": {},
+  "vlm": "No VLM; live action / AI / 3D are told apart from pixel statistics only, so confidence is limited. An agent that can see images: run rea-video review, look at each shot and merge with apply-review; otherwise configure a VLM: set GEMINI_API_KEY to use Gemini directly; for another multimodal model (GPT-4o, Doubao, Qwen-VL...), set REA_VLM_BASE_URL, REA_VLM_API_KEY and REA_VLM_MODEL. Then rerun with --vlm",
+  "aspects": [],
+  "packaging": [],
+  "production": "code render / screen capture 1 shot → 1 code project"
+ },
+ "shots": [
+  {
+   "id": "shot_001",
+   "index": 1,
+   "start": 0.0,
+   "end": 40.0,
+   "duration": 40.0,
+   "start_frame": 0,
+   "end_frame": 1200,
+   "transition_in": "start",
+   "boundary_score": 0.0,
+   "beats": [],
+   "features": {
+    "tex_fine": 0.0546,
+    "grad_share": 0.6414,
+    "grad_clean": 0.8621,
+    "vivid": 0.1893,
+    "hue_n": 3.0,
+    "sat_p90": 0.8,
+    "lit_ratio": 0.923,
+    "lit_smooth": 0.9389,
+    "lit_peaks": 2.4589,
+    "detail_ratio": 0.2765,
+    "detail_smooth": 0.9117,
+    "detail_peaks": 6.4879,
+    "light_ratio": 0.6476,
+    "ink_ratio": 0.2811,
+    "ink_smooth": 0.8112,
+    "ink_peaks": 8.5417,
+    "noise_sigma": 0.2774,
+    "flat_ratio": 0.2061,
+    "dark_ratio": 0.0268,
+    "dark_std": 0.124,
+    "dark_flat": 0.7401,
+    "flat_lit": 0.1909,
+    "palette95": 6,
+    "edge_density": 0.0755,
+    "axis_edge_ratio": 0.4041,
+    "saturation": 0.2545,
+    "luma": 187.8377,
+    "contrast": 70.7761,
+    "dup_count": 1104,
+    "pair_mad_median": 0.0213,
+    "pair_mad_p90": 0.031,
+    "dup_ratio": 0.9238,
+    "dup_period": 1,
+    "dup_regularity": 0.9937,
+    "moving_pair_ratio": 0.0536,
+    "zero_pixel_ratio": 0.9919,
+    "temporal_noise": 0.011,
+    "spatial_std_noise": 0.0516,
+    "start_end_mad": 43.625,
+    "sharp_alt": 0.0005,
+    "sharp_period": 2,
+    "sharp_period_ac": 0.4639,
+    "motion_pairs": 24,
+    "zoom_per_s": -0.0,
+    "pan_px_per_s": 0.0201,
+    "pan_dir_deg": 89.6009,
+    "rot_deg_per_s": -0.0013,
+    "flow_median": 0.0001,
+    "flow_p90": 0.0004,
+    "rigid_inlier_ratio": 1.0,
+    "rigid_residual": 0.0017,
+    "local_motion_ratio": 0.0,
+    "trans_cv": 4.4883,
+    "sign_flip_rate": 0.3913,
+    "kenburns_score": 0.0,
+    "comp_block_p98": 0.3108,
+    "camera": "static",
+    "radial_zoom_per_s": 0.0,
+    "net_zoom_pct": -0.13,
+    "parallax_score": 0.0,
+    "camera_traj": "static",
+    "pose_change": 0.347,
+    "motion_regime": "articulated_action",
+    "face_presence": 0.0,
+    "face_area": 0.0
+   },
+   "faces": 0.0,
+   "aspects": {
+    "framing": {
+     "measured": {
+      "subject": "focus",
+      "subject_share": 1.0,
+      "center_x": 0.476,
+      "center_y": 0.305,
+      "area": 0.251,
+      "shot_size": "medium close-up",
+      "shot_size_rough": true,
+      "position": "centred"
+     }
+    },
+    "camera": {
+     "measured": {
+      "support": "fixed",
+      "motion": "static",
+      "move": null,
+      "trajectory": "static",
+      "shake": 0.391
+     }
+    },
+    "lighting": {
+     "measured": {
+      "subject": "focus",
+      "frames": 6,
+      "ratio": 1.191,
+      "top_bottom": 0.862,
+      "transition": 0.105,
+      "subject_luma": 229.0,
+      "bg_luma": 229.0,
+      "dark_share": 0.065,
+      "warmth": 11.48,
+      "bg_warmth": 11.702,
+      "bg_blur": 0.207,
+      "point_lights": 0.0,
+      "bg_std": 54.366,
+      "key_side": "left"
+     }
+    },
+    "grade": {
+     "measured": {
+      "sat": 0.262,
+      "contrast": 0.262,
+      "black": 5.882,
+      "white": 91.765,
+      "shadow_b": -0.07,
+      "highlight_b": 10.908,
+      "mean_b": 11.448,
+      "mean_l": 76.709,
+      "bright_share": 0.732,
+      "dark_share": 0.065,
+      "bright_sat": 0.261,
+      "hue_bins": 3.0
+     }
+    },
+    "editing": {
+     "measured": {
+      "bg_signature": [
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       -1.0,
+       162.0,
+       95.0,
+       55.0,
+       207.0,
+       223.0,
+       230.0,
+       209.0,
+       228.0,
+       236.0,
+       209.0,
+       228.0,
+       236.0,
+       209.0,
+       228.0,
+       236.0,
+       174.0,
+       220.0,
+       237.0,
+       156.0,
+       76.0,
+       30.0,
+       201.0,
+       208.0,
+       208.0,
+       209.0,
+       228.0,
+       237.0,
+       209.0,
+       228.0,
+       237.0,
+       156.0,
+       216.0,
+       238.0,
+       22.0,
+       186.0,
+       242.0,
+       156.0,
+       76.0,
+       30.0,
+       196.0,
+       191.0,
+       186.0,
+       209.0,
+       228.0,
+       236.0,
+       209.0,
+       228.0,
+       236.0,
+       151.0,
+       215.0,
+       238.0,
+       118.0,
+       208.0,
+       239.0,
+       184.0,
+       156.0,
+       139.0,
+       202.0,
+       208.0,
+       210.0,
+       209.0,
+       228.0,
+       236.0,
+       209.0,
+       228.0,
+       237.0,
+       209.0,
+       228.0,
+       237.0,
+       209.0,
+       228.0,
+       237.0
+      ]
+     }
+    }
+   },
+   "overlay": {
+    "background_changes": true,
+    "boxes": [
+     {
+      "bbox": [
+       0.675,
+       0.1772,
+       0.2208,
+       0.0857
+      ],
+      "band": "middle",
+      "edge_density": 0.0871
+     },
+     {
+      "bbox": [
+       0.2125,
+       0.2254,
+       0.3146,
+       0.0751
+      ],
+      "band": "middle",
+      "edge_density": 0.0815
+     },
+     {
+      "bbox": [
+       0.0708,
+       0.25,
+       0.1417,
+       0.0493
+      ],
+      "band": "middle",
+      "edge_density": 0.125
+     },
+     {
+      "bbox": [
+       0.1896,
+       0.3451,
+       0.7,
+       0.0728
+      ],
+      "band": "middle",
+      "edge_density": 0.0708
+     },
+     {
+      "bbox": [
+       0.1917,
+       0.4437,
+       0.575,
+       0.034
+      ],
+      "band": "middle",
+      "edge_density": 0.1401
+     },
+     {
+      "bbox": [
+       0.1917,
+       0.5164,
+       0.6854,
+       0.0329
+      ],
+      "band": "middle",
+      "edge_density": 0.145
+     }
+    ],
+    "static_edge_ratio": 0.2184
+   },
+   "text": {
+    "tracks": [],
+    "text_coverage": 0.0,
+    "items": []
+   },
+   "layers": [],
+   "embedded_assets": [],
+   "deterministic": {
+    "probs": {
+     "live_action": 0.0071,
+     "ai_video": 0.0685,
+     "avatar": 0.0067,
+     "cg_3d": 0.0611,
+     "code_render": 0.784,
+     "screen_capture": 0.0074,
+     "still_motion": 0.0067,
+     "static_hold": 0.0453,
+     "anim_2d": 0.0067,
+     "stop_motion": 0.0067,
+     "film_footage": 0.0
+    },
+    "evidence": [
+     "92% of adjacent frames are exact duplicates, only local elements move (typical of template / motion-graphics animation, or a hold with local motion)",
+     "The picture is smooth colour gradients with almost no material texture (5% fine-texture pixels; footage, AI and 3D renders keep fabric / skin / noise texture): vector / gradient graphics drawn by code",
+     "Rendered texture: 21% flat colour blocks, 95% of pixels use only 6 colours, 40% axis-aligned edges",
+     "99% of background pixels never change frame to frame while local elements move: 2D compositing / code-driven motion graphics"
+    ],
+    "facts": {
+     "temporal_family": "mostly_static",
+     "lowlight": false,
+     "big_face": false,
+     "face_area": 0.0,
+     "fine_dark": 0.0,
+     "fine_light": 0.0,
+     "vector_fill": 0.582,
+     "vector_kind": "gradient",
+     "ui_text": 0.002,
+     "graphic_score": 0.768,
+     "text_like": 0.006,
+     "static_composite": 0.922,
+     "pulldown": null,
+     "native_cadence": false,
+     "film_hints": [],
+     "native_hfr": false,
+     "transcode_degraded": false,
+     "live_hint": 0.019
+    }
+   },
+   "assets": {
+    "sheet": "shots/shot_001.jpg",
+    "first_frame": "shots/shot_001_first.jpg",
+    "last_frame": "shots/shot_001_last.jpg",
+    "strip": "shots/shot_001_strip.jpg"
+   },
+   "vlm": null,
+   "motion": {
+    "fps": 15.0,
+    "events": [
+     {
+      "t0": 0.07,
+      "t1": 0.2,
+      "box": [
+       0.622,
+       0.025,
+       0.378,
+       0.262
+      ],
+      "area": 0.047,
+      "kind": "change",
+      "easing": "instant",
+      "sweep": null,
+      "slide": "left",
+      "scale": null,
+      "colour": "#d4352b",
+      "crop": "shots/shot_001_el_01.jpg"
+     },
+     {
+      "t0": 0.27,
+      "t1": 0.67,
+      "box": [
+       0.0,
+       0.6,
+       1.0,
+       0.362
+      ],
+      "area": 0.053,
+      "kind": "appear",
+      "easing": "linear",
+      "sweep": null,
+      "slide": "right",
+      "scale": null,
+      "colour": "#1e4c9c",
+      "crop": "shots/shot_001_el_02.jpg"
+     },
+     {
+      "t0": 0.33,
+      "t1": 0.6,
+      "box": [
+       0.756,
+       0.862,
+       0.244,
+       0.138
+      ],
+      "area": 0.021,
+      "kind": "disappear",
+      "easing": "ease_out",
+      "sweep": null,
+      "slide": "up",
+      "scale": null,
+      "colour": "#f1b505",
+      "crop": "shots/shot_001_el_03.jpg"
+     },
+     {
+      "t0": 0.4,
+      "t1": 0.67,
+      "box": [
+       0.689,
+       0.875,
+       0.111,
+       0.112
+      ],
+      "area": 0.006,
+      "kind": "disappear",
+      "easing": "ease_out",
+      "sweep": null,
+      "slide": "up",
+      "scale": null,
+      "colour": "#f1b505",
+      "crop": "shots/shot_001_el_04.jpg"
+     },
+     {
+      "t0": 1.53,
+      "t1": 2.2,
+      "box": [
+       0.0,
+       0.125,
+       0.911,
+       0.175
+      ],
+      "area": 0.093,
+      "kind": "change",
+      "easing": "ease_in_out",
+      "sweep": null,
+      "slide": "right",
+      "scale": null,
+      "colour": "#151214",
+      "crop": "shots/shot_001_el_05.jpg"
+     },
+     {
+      "t0": 8.07,
+      "t1": 8.4,
+      "box": [
+       0.067,
+       0.338,
+       0.822,
+       0.088
+      ],
+      "area": 0.04,
+      "kind": "appear",
+      "easing": "linear",
+      "sweep": null,
+      "slide": "right",
+      "scale": null,
+      "colour": "#625e4f",
+      "crop": "shots/shot_001_el_06.jpg"
+     },
+     {
+      "t0": 14.13,
+      "t1": 14.53,
+      "box": [
+       0.067,
+       0.425,
+       0.711,
+       0.075
+      ],
+      "area": 0.026,
+      "kind": "appear",
+      "easing": "linear",
+      "sweep": null,
+      "slide": "right",
+      "scale": null,
+      "colour": "#5c5840",
+      "crop": "shots/shot_001_el_07.jpg"
+     },
+     {
+      "t0": 20.33,
+      "t1": 20.67,
+      "box": [
+       0.067,
+       0.5,
+       0.822,
+       0.062
+      ],
+      "area": 0.029,
+      "kind": "appear",
+      "easing": "linear",
+      "sweep": null,
+      "slide": null,
+      "scale": null,
+      "colour": "#5e5842",
+      "crop": "shots/shot_001_el_08.jpg"
+     },
+     {
+      "t0": 30.47,
+      "t1": 30.87,
+      "box": [
+       0.0,
+       0.612,
+       1.0,
+       0.225
+      ],
+      "area": 0.117,
+      "kind": "change",
+      "easing": "linear",
+      "sweep": null,
+      "slide": "right",
+      "scale": null,
+      "colour": "#d4352b",
+      "crop": "shots/shot_001_el_09.jpg"
+     }
+    ],
+    "layer": {
+     "share": 0.011,
+     "box": [
+      0.156,
+      0.012,
+      0.844,
+      0.9
+     ]
+    },
+    "sequences": [
+     {
+      "n": 3,
+      "events": [
+       5,
+       6,
+       7
+      ],
+      "t0": 8.07,
+      "interval": 6.13,
+      "each": 0.34
+     }
+    ],
+    "static": [
+     {
+      "box": [
+       0.733,
+       0.1,
+       0.244,
+       0.112
+      ],
+      "shape": "block",
+      "colour": "#d4352b",
+      "crop": "shots/shot_001_st_01.jpg"
+     }
+    ],
+    "palette": {
+     "background": "#ede4d2",
+     "colours": [
+      {
+       "hex": "#ede4d2",
+       "share": 0.62
+      },
+      {
+       "hex": "#d3392f",
+       "share": 0.15
+      },
+      {
+       "hex": "#171618",
+       "share": 0.05
+      },
+      {
+       "hex": "#c4a79d",
+       "share": 0.05
+      },
+      {
+       "hex": "#194d9c",
+       "share": 0.05
+      },
+      {
+       "hex": "#7d756b",
+       "share": 0.03
+      },
+      {
+       "hex": "#55423a",
+       "share": 0.03
+      },
+      {
+       "hex": "#ebb213",
+       "share": 0.02
+      }
+     ]
+    },
+    "palette_start": {
+     "background": "#ebe5d2",
+     "colours": [
+      {
+       "hex": "#ebe5d2",
+       "share": 0.95
+      },
+      {
+       "hex": "#d4372d",
+       "share": 0.03
+      },
+      {
+       "hex": "#f0b60f",
+       "share": 0.02
+      }
+     ]
+    },
+    "drawn": [
+     "#1a1617",
+     "#2f5494",
+     "#d1372c",
+     "#f2b609"
+    ],
+    "elements_sheet": "shots/shot_001_elements.jpg"
+   },
+   "talk_share": 0.0,
+   "product_video": false,
+   "sung": false,
+   "song_video": false,
+   "base": {
+    "label": "code_render",
+    "label_zh": "code / template render",
+    "confidence": 0.784,
+    "probs": {
+     "live_action": 0.0071,
+     "ai_video": 0.0685,
+     "avatar": 0.0067,
+     "cg_3d": 0.0611,
+     "code_render": 0.784,
+     "screen_capture": 0.0074,
+     "still_motion": 0.0067,
+     "static_hold": 0.0453,
+     "anim_2d": 0.0067,
+     "stop_motion": 0.0067,
+     "film_footage": 0.0
+    },
+    "image_source": null,
+    "generator_guess": null,
+    "decided_by": "deterministic",
+    "evidence": [
+     "92% of adjacent frames are exact duplicates, only local elements move (typical of template / motion-graphics animation, or a hold with local motion)",
+     "The picture is smooth colour gradients with almost no material texture (5% fine-texture pixels; footage, AI and 3D renders keep fabric / skin / noise texture): vector / gradient graphics drawn by code",
+     "Rendered texture: 21% flat colour blocks, 95% of pixels use only 6 colours, 40% axis-aligned edges",
+     "99% of background pixels never change frame to frame while local elements move: 2D compositing / code-driven motion graphics"
+    ],
+    "seen": [],
+    "measured": [
+     "92% of adjacent frames are exact duplicates, only local elements move (typical of template / motion-graphics animation, or a hold with local motion)",
+     "The picture is smooth colour gradients with almost no material texture (5% fine-texture pixels; footage, AI and 3D renders keep fabric / skin / noise texture): vector / gradient graphics drawn by code",
+     "Rendered texture: 21% flat colour blocks, 95% of pixels use only 6 colours, 40% axis-aligned edges",
+     "99% of background pixels never change frame to frame while local elements move: 2D compositing / code-driven motion graphics"
+    ]
+   },
+   "material": {
+    "origin": "rendered",
+    "origin_zh": "rendered by the creator",
+    "has_real_material": false,
+    "uncertain": false,
+    "items": [],
+    "references": []
+   },
+   "verdict": "code / template render",
+   "replication": {
+    "label": "code_render",
+    "rule": "R01-code-graphics",
+    "route": [
+     "render.code_graphics"
+    ],
+    "candidates": [
+     {
+      "id": "remotion",
+      "name": "Remotion",
+      "status": "ga"
+     },
+     {
+      "id": "html-gsap-playwright",
+      "name": "HTML + GSAP + Playwright 录制",
+      "status": "ga"
+     },
+     {
+      "id": "motion-canvas",
+      "name": "Motion Canvas",
+      "status": "ga"
+     }
+    ],
+    "verify": [
+     "ocr_text_match",
+     "layout_iou",
+     "timing_curve_error",
+     "pixel_similarity"
+    ],
+    "executor": "code_render_spec",
+    "note": "Code render: have a strong coding model (such as Claude Opus 5.5 or later, or the Gemini 4 series) rebuild it in code from the rhythm, key frames and layout, optionally on an HTML video framework such as HyperFrames or Remotion; 100% controllable, no video model needed",
+    "spec": {
+     "text_layers": [],
+     "beats": [],
+     "duration": 40.0,
+     "scene": {
+      "picture": "",
+      "particles": false,
+      "style": "gradient",
+      "move": "static",
+      "on_screen_text": [],
+      "background": "#ede4d2",
+      "palette": [
+       "#ede4d2",
+       "#d3392f",
+       "#171618",
+       "#c4a79d",
+       "#194d9c"
+      ],
+      "drawn": [
+       "#1a1617",
+       "#2f5494",
+       "#d1372c",
+       "#f2b609"
+      ],
+      "events": [
+       {
+        "t0": 0.07,
+        "t1": 0.2,
+        "box": [
+         0.622,
+         0.025,
+         0.378,
+         0.262
+        ],
+        "area": 0.047,
+        "kind": "change",
+        "easing": "instant",
+        "sweep": null,
+        "slide": "left",
+        "scale": null,
+        "colour": "#d4352b",
+        "crop": "shots/shot_001_el_01.jpg"
+       },
+       {
+        "t0": 0.27,
+        "t1": 0.67,
+        "box": [
+         0.0,
+         0.6,
+         1.0,
+         0.362
+        ],
+        "area": 0.053,
+        "kind": "appear",
+        "easing": "linear",
+        "sweep": null,
+        "slide": "right",
+        "scale": null,
+        "colour": "#1e4c9c",
+        "crop": "shots/shot_001_el_02.jpg"
+       },
+       {
+        "t0": 0.33,
+        "t1": 0.6,
+        "box": [
+         0.756,
+         0.862,
+         0.244,
+         0.138
+        ],
+        "area": 0.021,
+        "kind": "disappear",
+        "easing": "ease_out",
+        "sweep": null,
+        "slide": "up",
+        "scale": null,
+        "colour": "#f1b505",
+        "crop": "shots/shot_001_el_03.jpg"
+       },
+       {
+        "t0": 0.4,
+        "t1": 0.67,
+        "box": [
+         0.689,
+         0.875,
+         0.111,
+         0.112
+        ],
+        "area": 0.006,
+        "kind": "disappear",
+        "easing": "ease_out",
+        "sweep": null,
+        "slide": "up",
+        "scale": null,
+        "colour": "#f1b505",
+        "crop": "shots/shot_001_el_04.jpg"
+       },
+       {
+        "t0": 1.53,
+        "t1": 2.2,
+        "box": [
+         0.0,
+         0.125,
+         0.911,
+         0.175
+        ],
+        "area": 0.093,
+        "kind": "change",
+        "easing": "ease_in_out",
+        "sweep": null,
+        "slide": "right",
+        "scale": null,
+        "colour": "#151214",
+        "crop": "shots/shot_001_el_05.jpg"
+       },
+       {
+        "t0": 8.07,
+        "t1": 8.4,
+        "box": [
+         0.067,
+         0.338,
+         0.822,
+         0.088
+        ],
+        "area": 0.04,
+        "kind": "appear",
+        "easing": "linear",
+        "sweep": null,
+        "slide": "right",
+        "scale": null,
+        "colour": "#625e4f",
+        "crop": "shots/shot_001_el_06.jpg"
+       },
+       {
+        "t0": 14.13,
+        "t1": 14.53,
+        "box": [
+         0.067,
+         0.425,
+         0.711,
+         0.075
+        ],
+        "area": 0.026,
+        "kind": "appear",
+        "easing": "linear",
+        "sweep": null,
+        "slide": "right",
+        "scale": null,
+        "colour": "#5c5840",
+        "crop": "shots/shot_001_el_07.jpg"
+       },
+       {
+        "t0": 20.33,
+        "t1": 20.67,
+        "box": [
+         0.067,
+         0.5,
+         0.822,
+         0.062
+        ],
+        "area": 0.029,
+        "kind": "appear",
+        "easing": "linear",
+        "sweep": null,
+        "slide": null,
+        "scale": null,
+        "colour": "#5e5842",
+        "crop": "shots/shot_001_el_08.jpg"
+       },
+       {
+        "t0": 30.47,
+        "t1": 30.87,
+        "box": [
+         0.0,
+         0.612,
+         1.0,
+         0.225
+        ],
+        "area": 0.117,
+        "kind": "change",
+        "easing": "linear",
+        "sweep": null,
+        "slide": "right",
+        "scale": null,
+        "colour": "#d4352b",
+        "crop": "shots/shot_001_el_09.jpg"
+       }
+      ],
+      "sequences": [
+       {
+        "n": 3,
+        "events": [
+         5,
+         6,
+         7
+        ],
+        "t0": 8.07,
+        "interval": 6.13,
+        "each": 0.34
+       }
+      ],
+      "layer": {
+       "share": 0.011,
+       "box": [
+        0.156,
+        0.012,
+        0.844,
+        0.9
+       ]
+      },
+      "static": [
+       {
+        "box": [
+         0.733,
+         0.1,
+         0.244,
+         0.112
+        ],
+        "shape": "block",
+        "colour": "#d4352b",
+        "crop": "shots/shot_001_st_01.jpg"
+       }
+      ],
+      "elements_sheet": "shots/shot_001_elements.jpg",
+      "strip": "shots/shot_001_strip.jpg",
+      "transition_in": "start",
+      "flash_s": null
+     }
+    }
+   }
+  }
+ ],
+ "packaging": {
+  "text_cues": [],
+  "stickers": [
+   {
+    "kind": "static_sticker",
+    "kind_zh": "static sticker / image",
+    "t0": 30.5,
+    "t1": 39.9,
+    "bbox": [
+     0.05,
+     0.6,
+     0.95,
+     0.257
+    ],
+    "animated": false,
+    "loop_period_s": null,
+    "looping": false,
+    "activity": 0.5,
+    "appears_mid_shot": true,
+    "disappears_mid_shot": false,
+    "crosses_cut": false,
+    "confidence": "low",
+    "id": "sticker_01",
+    "image": "packaging/sticker_01.jpg",
+    "in_picture": true,
+    "in_picture_why": "appears inside a code_render picture, does not cross a cut or loop: more likely picture content"
+   }
+  ],
+  "ocr": {
+   "step_s": 0.0,
+   "frames": 0,
+   "dense_step_s": 0.1
+  },
+  "counts": {
+   "text": {},
+   "stickers": 1
+  },
+  "sfx_anchored": [
+   {
+    "t": 30.488,
+    "type": "pop",
+    "dur": 1.509,
+    "centroid_hz": 773,
+    "hf_ratio": 0.045,
+    "strength": 2.2,
+    "source": "deterministic_anchored",
+    "confidence": "medium",
+    "anchor": "static sticker / image appears"
+   }
+  ],
+  "version": 2,
+  "sfx_alignment": {
+   "sfx_on": {},
+   "sfx_on_possible": {},
+   "events_with_sfx": {}
+  },
+  "summary_zh": [],
+  "files": {
+   "timeline": "packaging/timeline.json"
+  }
+ },
+ "note": "Real rea-video 0.1.0 breakdown of proof/v2/step3/x.mp4 (our own render), keyframes removed to keep it small."
+}
