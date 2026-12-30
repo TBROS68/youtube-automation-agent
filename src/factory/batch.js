@@ -54,8 +54,7 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     const hook = learned
       ? { hookId: learned[i].hookId, template: niche.hookTemplates[Number(learned[i].hookId.split(':').pop())] || '{topic}' }
       : pickHook(niche, account, k, preferHook);
-    const topic = idea.topic.replace(/^#/, '');
-    const v = makeVariant({ ...idea, hook: hook.template.replace('{topic}', topic) }, niche, account.platform, { lang: account.lang });
+    const v = makeVariant({ ...idea, hookTemplate: hook.template }, niche, account.platform, { lang: account.lang });
     const styleId = learned && pool.includes(learned[i].styleId) ? learned[i].styleId : pool[k % pool.length];
     let video = await repo.createVideo({ accountId, topic: idea.topic, script: v.script, styleId, caption: v.caption, hashtags: v.hashtags });
     video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: hook.hookId, variant: account.platform });

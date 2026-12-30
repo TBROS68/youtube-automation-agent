@@ -8,11 +8,11 @@ const SEED = [
     id: 'crypto-defi',
     name: 'Crypto / DeFi',
     hookTemplates: [
-      'Ví này vừa {topic}',
+      '{topic} đang âm thầm thay đổi thị trường',
       '3 điều ít ai để ý về {topic}',
       '{topic}: giải thích trong 60 giây',
       'Đừng dùng {topic} trước khi biết điều này',
-      'Sai lầm phổ biến khi {topic}'
+      'Vì sao {topic} được chú ý tuần này?'
     ],
     styleIds: ['terminal', 'poster', 'chat'],
     voice: 'auto',
@@ -31,7 +31,7 @@ const SEED = [
     id: 'ai-tools',
     name: 'Công cụ AI',
     hookTemplates: [
-      '3 công cụ AI thay {topic}',
+      '3 công cụ AI thay thế cho {topic}',
       'Công cụ AI này làm {topic} trong 1 phút',
       '{topic} nhanh hơn với AI',
       'Ít người biết công cụ AI này: {topic}',
