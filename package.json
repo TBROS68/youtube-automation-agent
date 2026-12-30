@@ -9,6 +9,7 @@
     "studio:install": "node scripts/install-studio.js",
     "studio:cli": "node studio/cli.mjs",
     "studio:mcp": "node studio/mcp/server.mjs",
+    "factory:mcp": "node src/factory/mcp/server.js",
     "test:all": "node --test test/*.test.js tests/*.test.js",
     "setup": "node setup.js",
     "scheduler": "node schedules/daily-automation.js",
