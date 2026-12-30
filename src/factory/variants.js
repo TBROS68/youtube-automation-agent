@@ -277,7 +277,11 @@ const safe = s => String(s).replace(/\|/g, ' ');
 
 async function renderScene(styleId, scene, lang, sec, voice) {
   // 'auto' keeps the starter default (no narration).
-  const out = await runLumreels(['make', '--starter', styleId, '--title', safe(scene.title), '--lines', scene.lines.map(safe).join('|'),
+  // The chat title bar is a one-line contact name: a hook there gets clipped. Show the hook as the first message instead.
+  const chat = styleId === 'chat';
+  const title = chat ? (lang === 'en' ? 'Trending' : 'Xu hướng') : scene.title;
+  const body = chat ? [scene.title, ...scene.lines] : scene.lines;
+  const out = await runLumreels(['make', '--starter', styleId, '--title', safe(title), '--lines', body.map(safe).join('|'),
     '--cta', safe(scene.cta), '--lang', lang === 'en' ? 'en' : 'vi',
     ...(voice && voice !== 'auto' ? ['--voice', voice] : []), '--json']);
   const job = JSON.parse(out);
@@ -309,4 +313,4 @@ async function renderVariant(styleId, v) {
   return { jobId: files.map(f => path.basename(path.dirname(f))).join(','), mp4 };
 }
 
-module.exports = { makeVariant, renderVariant, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };
+module.exports = { makeVariant, renderVariant, renderScene, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };
