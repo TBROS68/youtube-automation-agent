@@ -160,7 +160,7 @@ test('migration fills postedAt for videos already posted', async () => {
   const at2 = await r.createPostAttempt({ videoId: manual.id, route: 'aliasmode' });
   await r.finishPostAttempt(at2.id, { ok: false });
   await old.run('UPDATE post_attempts SET finishedAt = ? WHERE id = ?', ['2026-12-21T00:00:00.000Z', at2.id]);
-  await old.exec('ALTER TABLE videos DROP COLUMN postedAt; DELETE FROM factory_migrations WHERE version = 9;');
+  await old.exec('ALTER TABLE videos DROP COLUMN postedAt; ALTER TABLE videos DROP COLUMN basedOnFakeData; DELETE FROM factory_migrations WHERE version >= 9;');
   await old.close();
 
   const up = await openFactoryDb(file);

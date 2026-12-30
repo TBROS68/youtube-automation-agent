@@ -63,7 +63,7 @@ test('migration removes stored duplicates and keeps the earliest snapshot', asyn
   const a = await repo.createAccount({ clientId: c.id, platform: 'x', handle: '@f2m', postWindows: ['07:00-09:00'] });
   const id = await postedVideo(repo, a.id);
   // Turn the db back into a version 7 db that already has duplicates.
-  await db.exec('DROP INDEX IF EXISTS metrics_video_age; ALTER TABLE videos DROP COLUMN postedAt; DELETE FROM factory_migrations WHERE version >= 8;');
+  await db.exec('DROP INDEX IF EXISTS metrics_video_age; ALTER TABLE videos DROP COLUMN postedAt; ALTER TABLE videos DROP COLUMN basedOnFakeData; DELETE FROM factory_migrations WHERE version >= 8;');
   const ins = (mid, age, takenAt, views) => db.run(
     'INSERT INTO metrics (id, videoId, takenAt, ageHours, views, fake) VALUES (?, ?, ?, ?, ?, 0)', [mid, id, takenAt, age, views]);
   await ins('met_b', 24, '2026-12-21T02:00:00.000Z', 200);
