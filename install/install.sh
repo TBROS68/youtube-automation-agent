@@ -215,7 +215,8 @@ create_launcher() {
     printf 'export PATH=%q:"$PATH"\n' "$(dirname "$(command -v node)"):$(dirname "$(command -v ffmpeg)")"
     # Worker chạy nền cùng ứng dụng, tắt theo khi ứng dụng tắt
     printf 'cd %q\n' "$2"
-    echo 'mkdir -p logs && node scripts/worker.js >>logs/worker.log 2>&1 &'
+    echo 'mkdir -p logs'
+    echo 'node scripts/worker.js >>logs/worker.log 2>&1 &'
     echo 'worker=$!'
     echo "trap 'kill \"\$worker\" \"\$app\" 2>/dev/null' EXIT"
     # Chạy nền rồi wait: bash chỉ xử lý tín hiệu ngay khi đang wait, nên đóng cửa sổ mới tắt được cả hai
