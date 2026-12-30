@@ -67,7 +67,7 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
       continue;
     }
     try {
-      const r = await render(styleId, { ...v, lang: account.lang });
+      const r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice });
       const mp4Path = path.join(VIDEO_DIR, video.id + '.mp4');
       fs.copyFileSync(r.mp4, mp4Path);
       transition(video, 'rendered');

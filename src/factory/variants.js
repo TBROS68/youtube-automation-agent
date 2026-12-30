@@ -203,9 +203,11 @@ function stretchScene(jobDir, sec) {
 
 const safe = s => String(s).replace(/\|/g, ' ');
 
-async function renderScene(styleId, scene, lang, sec) {
+async function renderScene(styleId, scene, lang, sec, voice) {
+  // 'auto' keeps the starter default (no narration).
   const out = await runLumreels(['make', '--starter', styleId, '--title', safe(scene.title), '--lines', scene.lines.map(safe).join('|'),
-    '--cta', safe(scene.cta), '--lang', lang === 'en' ? 'en' : 'vi', '--json']);
+    '--cta', safe(scene.cta), '--lang', lang === 'en' ? 'en' : 'vi',
+    ...(voice && voice !== 'auto' ? ['--voice', voice] : []), '--json']);
   const job = JSON.parse(out);
   if (job.status !== 'done') throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
   const dir = path.join(STUDIO, 'jobs', job.id);
@@ -224,7 +226,7 @@ async function renderVariant(styleId, v) {
   const start = Math.max(0, STYLES.indexOf(styleId));
   const files = [];
   for (let i = 0; i < scenes.length; i++) {
-    files.push(await renderScene(STYLES[(start + i) % STYLES.length], scenes[i], v.lang, sec));
+    files.push(await renderScene(STYLES[(start + i) % STYLES.length], scenes[i], v.lang, sec, v.voice));
   }
   if (files.length === 1) return { jobId: path.basename(path.dirname(files[0])), mp4: files[0] };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-variant-'));

@@ -87,8 +87,9 @@ async function saveMetric(repo, videoId, ageHours, counts, { takenAt = new Date(
     || repo.db.get('SELECT * FROM metrics WHERE videoId = ? AND ageHours = ?', [videoId, ageHours]);
 }
 
-// When the video was posted: the successful attempt's finish time, else unknown.
+// When the video was posted: videos.postedAt, else (rows set by hand in old data) the successful attempt's finish time.
 async function postedAt(repo, video) {
+  if (video.postedAt) return new Date(video.postedAt);
   const row = await repo.db.get('SELECT MAX(finishedAt) AS t FROM post_attempts WHERE videoId = ? AND ok = 1', [video.id]);
   return row && row.t ? new Date(row.t) : null;
 }

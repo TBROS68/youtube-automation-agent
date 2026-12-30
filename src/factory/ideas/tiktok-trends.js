@@ -56,13 +56,21 @@ function ideasFromHashtags(rows, niche) {
   }).sort((a, b) => b.score - a.score);
 }
 
-async function tiktokTrendIdeas(niche, { profileId = process.env.FACTORY_TRENDS_PROFILE_ID, url = TRENDS_URL, limit = 5 } = {}) {
-  const rows = await withProfile(profileId, async page => {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForTimeout(3000);
-    return readHashtags(page);
-  });
-  return ideasFromHashtags(rows, niche).slice(0, Math.max(limit, 5));
+async function tiktokTrendIdeas(niche, { profileId = process.env.FACTORY_TRENDS_PROFILE_ID, url = TRENDS_URL, limit = 5, repo, lockOpts } = {}) {
+  // Same cross-process lock as posting and metrics: never stop a profile another job is using.
+  const db = require('../db');
+  const own = repo ? null : await db.openFactoryDb();
+  try {
+    const r = repo || db.createRepo(own);
+    const { result: rows } = await require('../worker').withAliasLock(r, () => withProfile(profileId, async page => {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForTimeout(3000);
+      return readHashtags(page);
+    }), lockOpts);
+    return ideasFromHashtags(rows, niche).slice(0, Math.max(limit, 5));
+  } finally {
+    if (own) await own.close();
+  }
 }
 
 module.exports = { tiktokTrendIdeas, ideasFromHashtags, readHashtags, TRENDS_URL };

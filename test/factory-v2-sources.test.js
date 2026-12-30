@@ -37,7 +37,7 @@ after(async () => {
 
 test('tiktok trends: >= 5 ideas per niche from the creative center page, profile stopped after', async () => {
   for (const id of ['crypto-defi', 'ai-tools']) {
-    const ideas = await tiktokTrendIdeas(await getNiche(repo, id), { profileId: 'prof_test', url: site.url });
+    const ideas = await tiktokTrendIdeas(await getNiche(repo, id), { profileId: 'prof_test', url: site.url, repo });
     assert.ok(ideas.length >= 5, id + ' ' + ideas.length);
     for (const i of ideas) {
       assert.equal(i.source, 'tiktok_trend');

@@ -149,6 +149,13 @@ const MIGRATIONS = [
       SELECT x.rowid FROM metrics x WHERE x.videoId = m.videoId AND x.ageHours = m.ageHours ORDER BY x.takenAt, x.rowid LIMIT 1)
   );
   CREATE UNIQUE INDEX metrics_video_age ON metrics (videoId, ageHours);`,
+  // v2 review fix minor: when a video was posted, by the worker or marked by hand.
+  `ALTER TABLE videos ADD COLUMN postedAt TEXT;
+  UPDATE videos SET postedAt = COALESCE(
+    (SELECT MAX(p.finishedAt) FROM post_attempts p WHERE p.videoId = videos.id AND p.ok = 1),
+    (SELECT MAX(p.finishedAt) FROM post_attempts p WHERE p.videoId = videos.id),
+    scheduledAt, createdAt)
+  WHERE status = 'posted';`,
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
@@ -245,12 +252,12 @@ function stringList(value, name) {
 }
 
 const WINDOW = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
-function windows(value) {
+function windows(value, allowEmpty = false) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.some(v => typeof v !== 'string' || !WINDOW.test(v))) {
     throw bad('postWindows must be a list like "07:00-09:00"');
   }
-  if (!value.length) throw bad('postWindows needs at least one window, e.g. "07:00-09:00"');
+  if (!value.length && !allowEmpty) throw bad('postWindows needs at least one window, e.g. "07:00-09:00"');
   if (value.some(v => v.slice(0, 5) === v.slice(6, 11))) throw bad('postWindows start and end must differ');
   return JSON.stringify(value);
 }
@@ -298,7 +305,7 @@ function cleanClient(input, creating) {
   return c;
 }
 
-function cleanAccount(input, creating) {
+function cleanAccount(input, creating, hasNiche = Boolean(input.nicheId)) {
   const a = pick(input, ACCOUNT_FIELDS);
   if (creating || a.clientId !== undefined) a.clientId = text(a.clientId, 'clientId', { required: true });
   if (creating || a.platform !== undefined) {
@@ -311,8 +318,9 @@ function cleanAccount(input, creating) {
     if (a[f] !== undefined) a[f] = text(a[f], f) ?? '';
   }
   if (a.styleIds !== undefined) a.styleIds = stringList(a.styleIds, 'styleIds');
-  if (creating && a.postWindows === undefined) throw bad('postWindows is required, e.g. ["07:00-09:00"]');
-  if (a.postWindows !== undefined) a.postWindows = windows(a.postWindows);
+  if (creating && a.postWindows === undefined && !hasNiche) throw bad('postWindows is required, e.g. ["07:00-09:00"]');
+  // An account with a niche may have no windows: the scheduler then uses the niche's windows.
+  if (a.postWindows !== undefined) a.postWindows = windows(a.postWindows, hasNiche);
   if (a.timezone !== undefined) a.timezone = timezone(text(a.timezone, 'timezone', { required: true }));
   if (a.postsPerDay !== undefined && (!Number.isInteger(a.postsPerDay) || a.postsPerDay < 0)) {
     throw bad('postsPerDay must be a whole number >= 0');
@@ -372,8 +380,9 @@ function createRepo(db) {
       return rows.map(accountFromRow);
     },
     async updateAccount(id, input) {
-      if (!(await repo.getAccount(id))) return undefined;
-      const a = cleanAccount(input, false);
+      const current = await repo.getAccount(id);
+      if (!current) return undefined;
+      const a = cleanAccount(input, false, Boolean(input.nicheId !== undefined ? input.nicheId : current.nicheId));
       if (a.clientId && !(await repo.getClient(a.clientId))) throw bad('clientId does not exist');
       if (a.nicheId && !(await db.get('SELECT id FROM niches WHERE id = ?', [a.nicheId]))) throw bad('nicheId does not exist');
       await update(db, 'accounts', id, a);
@@ -431,7 +440,7 @@ function createRepo(db) {
       transition(video, to);
       const sets = ['status = ?'];
       const params = [to];
-      for (const f of ['postUrl', 'error', 'scheduledAt']) {
+      for (const f of ['postUrl', 'error', 'scheduledAt', 'postedAt']) {
         if (fields[f] !== undefined) { sets.push(f + ' = ?'); params.push(f === 'postUrl' ? httpUrlOrNull(fields[f]) : fields[f]); }
       }
       const r = await db.run(`UPDATE videos SET ${sets.join(', ')} WHERE id = ? AND status = 'posting' AND postingStartedAt = ?`, [...params, id, token]);
@@ -462,7 +471,7 @@ function createRepo(db) {
     async updateVideo(id, fields) {
       if (fields.postUrl !== undefined) fields = { ...fields, postUrl: httpUrlOrNull(fields.postUrl) };
       await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt',
-        'ideaId', 'hookId', 'variant', 'durationSec']));
+        'ideaId', 'hookId', 'variant', 'durationSec', 'postedAt']));
       if (fields.hashtags) await db.run('UPDATE videos SET hashtags = ? WHERE id = ?', [JSON.stringify(fields.hashtags), id]);
       return repo.getVideo(id);
     },

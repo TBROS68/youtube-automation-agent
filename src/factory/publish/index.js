@@ -33,7 +33,7 @@ async function publish(repo, video, account, route = account.route, options) {
   const result = await attempt(repo, video, account, route, options);
   transition(video, result.ok ? 'posted' : 'failed');
   const fields = { status: video.status };
-  if (result.ok) Object.assign(fields, { postUrl: result.postUrl ?? null, error: null });
+  if (result.ok) Object.assign(fields, { postUrl: result.postUrl ?? null, error: null, postedAt: new Date().toISOString() });
   else fields.error = result.error || 'publish failed';
   const saved = await repo.updateVideo(video.id, fields);
   return { ...result, video: saved };

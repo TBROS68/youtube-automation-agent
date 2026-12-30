@@ -1,4 +1,5 @@
 const { transition } = require('./state');
+const { getNiche } = require('./niches');
 
 const JITTER_MIN = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -95,11 +96,15 @@ function slotDay(at, account) {
 // Give each approved video of each active account a slot. Returns the scheduled videos.
 async function scheduleApproved(repo, { now = new Date(), random = Math.random } = {}) {
   const scheduled = [];
-  for (const account of await repo.listAccounts()) {
+  for (let account of await repo.listAccounts()) {
     if (account.status !== 'active') continue;
     const videos = await repo.listVideos({ accountId: account.id });
     const pending = videos.filter(v => v.status === 'approved');
     if (!pending.length) continue;
+    if (!account.postWindows.length && account.nicheId) {
+      const niche = await getNiche(repo, account.nicheId);
+      if (niche) account = { ...account, postWindows: niche.postWindows };
+    }
     if (!parseWindows(account.postWindows).length) {
       // No usable window: say so on the videos instead of silently never scheduling them.
       const error = 'no valid postWindows on account ' + account.id;

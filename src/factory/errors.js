@@ -33,11 +33,18 @@ async function listErrors(repo) {
     configErrors.push({ id: v.id, account: brief(byId.get(v.accountId)), status: v.status, error: v.error });
   }
 
+  const noPostWindows = [];
+  for (const a of accounts) {
+    if (a.postWindows.length) continue;
+    const niche = a.nicheId ? await require('./niches').getNiche(repo, a.nicheId) : null;
+    if (!niche || !niche.postWindows.length) noPostWindows.push(brief(a));
+  }
+
   return {
     needsReview,
     needsLogin: accounts.filter(a => a.status === 'needs_login').map(brief),
     configErrors,
-    noPostWindows: accounts.filter(a => !a.postWindows.length).map(brief)
+    noPostWindows
   };
 }
 
@@ -54,7 +61,7 @@ async function resolveReview(repo, videoId, { action, postUrl } = {}) {
   }
   if (postUrl !== undefined && postUrl !== null && postUrl !== '' && !isHttpUrl(postUrl)) throw fail('postUrl must be an http(s) URL', 400);
   const fields = { status: to };
-  if (to === 'posted') Object.assign(fields, { postUrl: postUrl || video.postUrl || null, error: null });
+  if (to === 'posted') Object.assign(fields, { postUrl: postUrl || video.postUrl || null, error: null, postedAt: new Date().toISOString() });
   if (to === 'scheduled') fields.error = null;
   const keys = Object.keys(fields);
   const sql = 'UPDATE videos SET ' + keys.map(k => k + ' = ?').join(', ') + " WHERE id = ? AND status = 'needs_review'";

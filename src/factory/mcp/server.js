@@ -38,10 +38,10 @@ async function main() {
   tool('list_accounts', 'List factory accounts, optionally for one client.', { clientId: z.string().optional() },
     ({ clientId }) => repo.listAccounts(clientId));
 
-  tool('add_account', 'Add an account for a client. platform: tiktok | youtube | x | instagram. postWindows like ["07:00-09:00"].',
+  tool('add_account', 'Add an account for a client. platform: tiktok | youtube | x | instagram. postWindows like ["07:00-09:00"]; with nicheId, leave empty to use the niche windows.',
     {
       clientId: z.string(), platform: z.enum(['tiktok', 'youtube', 'x', 'instagram']), handle: z.string(),
-      postWindows: z.array(z.string()), nicheId: z.string().optional(), route: z.enum(['aliasmode', 'zernio']).optional(),
+      postWindows: z.array(z.string()).optional(), nicheId: z.string().optional(), route: z.enum(['aliasmode', 'zernio']).optional(),
       aliasProfileId: z.string().optional(), zernioAccountId: z.string().optional(), lang: z.string().optional(),
       postsPerDay: z.number().int().optional(), timezone: z.string().optional(), styleIds: z.array(z.string()).optional()
     },
@@ -69,7 +69,7 @@ async function main() {
       if (!niche) throw new Error('niche not found: ' + nicheId);
       let ideas;
       if (source === 'x') ideas = await require('../ideas/x-trends').xTrendIdeas(niche);
-      else if (source === 'tiktok') ideas = await require('../ideas/tiktok-trends').tiktokTrendIdeas(niche, { profileId });
+      else if (source === 'tiktok') ideas = await require('../ideas/tiktok-trends').tiktokTrendIdeas(niche, { profileId, repo });
       else {
         const comp = require('../ideas/competitors');
         ideas = await comp.competitorIdeas(niche, comp.loadCompetitors());

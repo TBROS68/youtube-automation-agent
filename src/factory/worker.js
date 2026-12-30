@@ -92,7 +92,7 @@ async function publishDue(repo, video, account, now, options, lockOpts) {
     return finishClaim(repo, video, token, 'needs_review', { error: 'aliasmode lock lost during upload, may be live: ' + (result.error || '') });
   }
 
-  if (result.ok) return finishClaim(repo, video, token, 'posted', { postUrl: result.postUrl ?? null, error: null });
+  if (result.ok) return finishClaim(repo, video, token, 'posted', { postUrl: result.postUrl ?? null, error: null, postedAt: now.toISOString() });
 
   // The publish button was clicked but the result could not be confirmed: a human checks.
   if (result.unknown) {

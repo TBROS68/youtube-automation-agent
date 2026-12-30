@@ -64,7 +64,8 @@ function runLumreels(args) {
 
 async function renderStarter(styleId, s) {
   const out = await runLumreels(['make', '--starter', styleId, '--title', s.topic, '--lines', s.lines.join('|'),
-    '--cta', s.cta, '--lang', s.lang, '--json']);
+    '--cta', s.cta, '--lang', s.lang,
+    ...(s.voice && s.voice !== 'auto' ? ['--voice', s.voice] : []), '--json']);
   const job = JSON.parse(out);
   if (job.status !== 'done') throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
   return { jobId: job.id, mp4: path.join(STUDIO, 'jobs', job.id, 'out.mp4') };
@@ -73,6 +74,7 @@ async function renderStarter(styleId, s) {
 async function generateForAccount(repo, accountId, n, { render = renderStarter } = {}) {
   const account = await repo.getAccount(accountId);
   if (!account) throw new Error(`Account not found: ${accountId}`);
+  const niche = account.nicheId ? await require('./niches').getNiche(repo, account.nicheId) : null;
   const styles = account.styleIds.filter(s => STARTERS.includes(s));
   const pool = styles.length ? styles : STARTERS;
   const existing = (await repo.listVideos({ accountId })).length;
@@ -88,7 +90,7 @@ async function generateForAccount(repo, accountId, n, { render = renderStarter }
     const styleId = pool[k % pool.length];
     let video = await repo.createVideo({ accountId, topic: s.topic, script: s.script, styleId, caption: s.caption, hashtags: s.hashtags });
     try {
-      const r = await render(styleId, s);
+      const r = await render(styleId, niche ? { ...s, voice: niche.voice } : s);
       const mp4Path = path.join(VIDEO_DIR, video.id + '.mp4');
       fs.copyFileSync(r.mp4, mp4Path);
       transition(video, 'rendered');
