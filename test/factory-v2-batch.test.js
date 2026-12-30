@@ -38,7 +38,7 @@ test('5 videos each trace to an idea, hook and style; unsafe idea is blocked', a
     assert.ok(v.durationSec > 0);
     assert.match(v.script, /Không phải lời khuyên tài chính/);
   }
-  assert.equal(new Set(ok.map(v => v.hookId)).size, 5);
+  assert.equal(new Set(ok.map(v => v.hookId)).size, 4); // crypto-defi has 4 neutral templates
 });
 
 test('account without nicheId cannot use idea batch', async () => {

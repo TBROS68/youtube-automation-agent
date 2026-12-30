@@ -8,11 +8,10 @@ const SEED = [
     id: 'crypto-defi',
     name: 'Crypto / DeFi',
     hookTemplates: [
-      '{topic} đang âm thầm thay đổi thị trường',
-      '3 điều ít ai để ý về {topic}',
-      '{topic}: giải thích trong 60 giây',
-      'Đừng dùng {topic} trước khi biết điều này',
-      'Vì sao {topic} được chú ý tuần này?'
+      'Vì sao {topic} được chú ý tuần này?',
+      'Điều gì đang xảy ra với {topic}?',
+      'Có gì đáng chú ý về {topic}?',
+      '{topic} có gì mới tuần này?'
     ],
     styleIds: ['terminal', 'poster', 'chat'],
     voice: 'auto',
@@ -31,11 +30,10 @@ const SEED = [
     id: 'ai-tools',
     name: 'Công cụ AI',
     hookTemplates: [
-      '3 công cụ AI thay thế cho {topic}',
-      'Công cụ AI này làm {topic} trong 1 phút',
-      '{topic} nhanh hơn với AI',
-      'Ít người biết công cụ AI này: {topic}',
-      'Trước và sau khi dùng AI cho {topic}'
+      'Vì sao {topic} được chú ý tuần này?',
+      'Điều gì đang xảy ra với {topic}?',
+      'Có gì đáng chú ý về {topic}?',
+      '{topic} có gì mới tuần này?'
     ],
     styleIds: ['chat', 'terminal', 'poster'],
     voice: 'auto',
@@ -52,12 +50,23 @@ const bad = message => Object.assign(new Error(message), { status: 400 });
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LIST_FIELDS = ['hookTemplates', 'styleIds', 'hashtags', 'bannedClaims', 'postWindows'];
 const PLATFORMS = ['tiktok', 'instagram', 'x', 'youtube'];
+const NEUTRAL = ['Vì sao {topic} được chú ý tuần này?', 'Điều gì đang xảy ra với {topic}?', 'Có gì đáng chú ý về {topic}?', '{topic} có gì mới tuần này?'];
+
+// Hook templates that promise content a video without an AI writer cannot deliver (lists, explanations, before/after).
+const PROMISING = [
+  '{topic} đang âm thầm thay đổi thị trường', '3 điều ít ai để ý về {topic}', '{topic}: giải thích trong 60 giây',
+  'Đừng dùng {topic} trước khi biết điều này', '3 công cụ AI thay thế cho {topic}', 'Công cụ AI này làm {topic} trong 1 phút',
+  'Trước và sau khi dùng AI cho {topic}',
+  '{topic} nhanh hơn với AI', 'Ít người biết công cụ AI này: {topic}'
+];
 
 function fromRow(r) {
   if (!r) return r;
   const n = { ...r };
   for (const f of LIST_FIELDS) n[f] = JSON.parse(r[f]);
   n.lengths = JSON.parse(r.lengths);
+  // Niches saved earlier may still hold promising templates: drop them when reading.
+  n.hookTemplates = n.hookTemplates.map((t, i) => PROMISING.includes(t.trim()) ? NEUTRAL[i % NEUTRAL.length] : t);
   return n;
 }
 

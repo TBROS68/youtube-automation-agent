@@ -34,7 +34,7 @@ test('hook is one complete Vietnamese sentence that fits, never cut with …', (
     }
   }
   const v = makeVariant({ ...xIdea('Stablecoin payments are quietly becoming the default for cross-border payouts'), hookTemplate: crypto.hookTemplates[0] }, crypto, 'tiktok');
-  assert.equal(v.title, '3 điều ít ai để ý về Stablecoin payments');
+  assert.equal(v.title, 'Vì sao Stablecoin payments được chú ý tuần này?');
 });
 
 test('a chosen template that does not fit is replaced by a shorter one', () => {

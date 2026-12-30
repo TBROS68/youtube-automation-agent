@@ -25,7 +25,7 @@ test('scenes cycle only within the chosen styles, stored styleId and hookId matc
   const made = [];
   try {
     const c = await repo.createClient({ name: 'R2F3' });
-    const topics = ['This AI tool turns meeting notes into tasks automatically', 'Voice cloning tools and the consent problem', 'something happened yesterday'];
+    const topics = ['This AI tool turns meeting notes into tasks automatically', 'Account abstraction wallets pass 10M installs', 'something happened yesterday'];
     await saveIdeas(repo, topics.map((topic, i) => ({ nicheId: 'ai-tools', source: 'x_trend', sourceUrl: 'https://x.com/fx/status/' + i, topic, angle: topic, score: 3 - i })));
     const niche = await getNiche(repo, 'ai-tools');
     let swapped = 0;
