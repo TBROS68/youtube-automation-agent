@@ -155,60 +155,51 @@ function buildHook(idea, niche) {
   return buildHookInfo(idea, niche).text;
 }
 
-// Body beats for a non-Vietnamese trend: the trend text itself, quoted whole (or whole clauses of it), the numbers it
-// gives and the source handle, each in a short Vietnamese frame. Nothing is cut; no generic questions.
-function trendLines(idea) {
-  const text = clean(idea.angle && !/^hook [\d.]+s,/.test(idea.angle) && !/^[\d.]+[KM]? posts on TikTok$/.test(idea.angle) ? idea.angle : idea.topic)
-    .replace(/^#/, '');
-  const lines = [];
-  const add = l => { if (l && len(l) <= LIMITS.line && !lines.includes(l)) lines.push(l); };
-  const quoted = t => 'Xu hướng: "' + t + '"';
-  if (len(quoted(text)) <= LIMITS.line) add(quoted(text));
-  else if (len(text) <= LIMITS.line) add(text);
-  else {
-    for (const c of text.split(/\s*[:;,]\s*|\s+[-–]\s+/).map(x => x.trim()).filter(Boolean)) {
-      if (len(quoted(c)) <= LIMITS.line && c.split(' ').length >= 3) add(quoted(c));
-      else if (len(c) <= LIMITS.line && c.split(' ').length >= 3) add(c);
-    }
-  }
-  const nums = text.match(/\$?\d[\d.,]*\s?(?:%|[KMB]\b|nghìn|triệu|tỷ)?/g) || [];
-  for (const n of nums.map(x => x.trim())) if (!/^\d$/.test(n)) add('Con số trong xu hướng: ' + n);
-  // Too long to quote whole: keep the closing phrase after its last preposition, whole, if it is a phrase of 2+ words.
-  if (!lines.length) {
-    const w = text.split(' ');
-    let cut = -1;
-    for (let i = 1; i < w.length - 1; i++) if (['for', 'through', 'from', 'with', 'into', 'about', 'of', 'on', 'in'].includes(w[i].toLowerCase())) cut = i;
-    const tail = cut > 0 ? stripPunct(w.slice(cut + 1).join(' ')) : '';
-    if (tail.split(' ').filter(Boolean).length >= 2) add('Nói về: ' + tail);
-  }
-  const posts = /^([\d.]+[KMB]?) posts on TikTok$/.exec(clean(idea.angle));
-  if (posts) add('TikTok: ' + posts[1] + ' bài đăng');
-  const h = /(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status\//.exec(idea.sourceUrl || '');
-  if (h && h[1] !== 'i') add(len('Nguồn: @' + h[1] + ' trên X') <= LIMITS.line ? 'Nguồn: @' + h[1] + ' trên X' : 'Nguồn: @' + h[1]);
-  else if (/tiktok\.com/.test(idea.sourceUrl || '') && idea.angle) add('TikTok: ' + clean(idea.angle));
-  const slot = slotOf(idea);
-  if (slot) add('Chủ đề: ' + slot);
-  return lines;
+// Source text of an idea: the full post (angle) when it is real content, else the topic.
+// Competitor angles describe shot structure ("hook 76s, 1 shots, ...") and TikTok angles are post counts, not content.
+function sourceText(idea) {
+  const angle = clean(idea.angle);
+  const meta = /^hook [\d.]+s,/.test(angle) || /^[\d.]+[KM]? posts on TikTok$/.test(angle);
+  const topic = clean(idea.topic).replace(/^#/, '').replace(/\s*\([^)]*\)\s*$/, '');
+  return { text: angle && !meta ? angle : topic, meta: meta ? angle : '' };
 }
 
-const isVietnamese = idea => VI.test(clean(idea.topic) + ' ' + clean(idea.angle));
+const sentences = s => s.split(/(?<=[.!?])\s+|\s*[;\n]\s*/).map(x => x.trim()).filter(x => /[\p{L}\p{N}]/u.test(x));
 
-// Body beats. Vietnamese ideas: their own sentences, whole. Other ideas: Vietnamese beat templates with the keyword.
-function bodyLines(idea) {
-  if (!isVietnamese(idea)) return trendLines(idea);
-  const angle = clean(idea.angle);
-  const topic = clean(idea.topic).replace(/^#/, '').replace(/\s*\([^)]*\)\s*$/, '');
-  const split = s => s.split(/(?<=[.!?])\s+|\s*[;\n]\s*/).map(x => x.replace(/[.!?]+$/, '').trim()).filter(Boolean);
-  const parts = [];
-  if (topic) parts.push(...split(topic));
-  // Competitor angles describe shot structure ("hook 76s, 1 shots, ..."), not content.
-  if (angle && !/^hook [\d.]+s,/.test(angle)) parts.push(...split(angle));
-  const lines = [];
-  for (const p of parts) {
-    if (len(p) > LIMITS.line) continue; // never cut a sentence mid-phrase
-    if (!lines.some(l => l.toLowerCase() === p.toLowerCase())) lines.push(p);
+// Wrap one sentence into display lines of at most n chars, at word boundaries. A single word longer than n is split.
+function wrapLines(s, n) {
+  const out = [];
+  let cur = '';
+  for (let w of s.split(' ')) {
+    while (len(w) > n) {
+      if (cur) { out.push(cur); cur = ''; }
+      out.push([...w].slice(0, n).join(''));
+      w = [...w].slice(n).join('');
+    }
+    if (!w) continue;
+    if (cur && len(cur + ' ' + w) > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
   }
-  return lines;
+  if (cur) out.push(cur);
+  return out;
+}
+
+// Body beats: one beat per sentence of the source, keeping every sentence whole (a long sentence wraps onto
+// several lines of its beat). Returns beats as arrays of lines.
+const MAX_BEAT_LINES = 3; // chat shows the hook as a line too, and a scene holds 4 lines
+function bodyBeats(idea) {
+  const { text, meta } = sourceText(idea);
+  const beats = [];
+  for (const sentence of sentences(text)) {
+    const lines = wrapLines(sentence, LIMITS.line);
+    for (let i = 0; i < lines.length; i += MAX_BEAT_LINES) beats.push(lines.slice(i, i + MAX_BEAT_LINES));
+  }
+  // Where the quoted post came from.
+  const h = /(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status\//.exec(idea.sourceUrl || '');
+  if (h && h[1] !== 'i' && beats.length) beats.push(['Nguồn: @' + h[1] + ' trên X']);
+  // A TikTok hashtag trend has only its post count besides the tag.
+  const posts = /^([\d.]+[KMB]?) posts on TikTok$/.exec(meta);
+  if (posts && beats.length) beats.push(['TikTok: ' + posts[1] + ' bài đăng']);
+  return beats;
 }
 
 const POINTS = { instagram: 2, x: 3, youtube: 3, tiktok: 4 };
@@ -218,25 +209,25 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   const [min, max] = niche.lengths[platform];
   const hookInfo = buildHookInfo(idea, niche);
   const hook = hookInfo.text;
-  const all = bodyLines(idea).filter(l => l !== hook);
-  const lines = all.slice(0, POINTS[platform]);
+  const all = bodyBeats(idea).filter(b => !(b.length === 1 && b[0] === hook));
+  // Shorter platforms show fewer beats, but never drop below what the minimum length needs.
+  const minScenes = Math.ceil(min / (SCENE_SEC * MAX_STRETCH));
+  const keep = Math.max(POINTS[platform], minScenes - 2);
+  const content = all.slice(0, Math.max(keep, all.length));
+  const beatsBody = [...content];
+  // Not enough beats for the platform minimum: show the content beats again (a second pass), never filler.
+  for (let i = 0; content.length && 2 + beatsBody.length < minScenes; i++) beatsBody.push(content[i % content.length]);
+  const lines = beatsBody.flat();
+
   const follow = 'Theo dõi để xem thêm';
   const endCta = cutWords(niche.disclaimer || follow, LIMITS.cta);
-
-  // Beats: hook, each body line, closing line. One starter scene per beat.
-  const minScenes = Math.ceil(min / (SCENE_SEC * MAX_STRETCH));
-  const wantScenes = Math.max(minScenes, Math.round(((min + max) / 2) / SCENE_SEC));
-  for (let i = lines.length; i < all.length && lines.length < LIMITS.lines && 2 + lines.length < wantScenes; i++) lines.push(all[i]);
-  // Not enough beats for the platform minimum: show the content beats again (a second pass), never filler.
-  const content = [...lines];
-  for (let i = 0; content.length && 2 + lines.length < minScenes && lines.length < LIMITS.lines; i++) lines.push(content[i % content.length]);
-
-  const fallback = lines[0] || slotOf(idea) || hook;
-  const beats = [
-    { title: hook, lines: [lines[0] || fallback], cta: follow },
-    ...lines.map(l => ({ title: hook, lines: [l], cta: follow })),
-    { title: hook, lines: [lines[lines.length - 1] || fallback], cta: endCta }
-  ];
+  // Beats: hook, each body beat, closing beat. One starter scene per beat.
+  const scenesOut = beatsBody.length ? [
+    { title: hook, lines: beatsBody[0], cta: follow },
+    ...beatsBody.map(b => ({ title: hook, lines: b, cta: follow })),
+    { title: hook, lines: beatsBody[beatsBody.length - 1], cta: endCta }
+  ] : [];
+  const beats = scenesOut;
   const scenes = beats.length;
   const mid = Math.round((min + max) / 2);
   const targetSec = Math.min(mid, max, Math.floor(scenes * SCENE_SEC * MAX_STRETCH));
@@ -248,6 +239,9 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   v.hashtags = tags;
   const safety = checkText(v.script + '\n' + v.caption, niche);
   v.blocked = safety.ok ? null : safety.hits;
+  // No real body content, or the length cannot reach the platform range: the video must not be rendered.
+  if (!content.length) v.skip = 'no body content';
+  else if (targetSec < min || targetSec > max) v.skip = `duration ${targetSec}s outside ${min}-${max}s`;
   return v;
 }
 

@@ -34,10 +34,12 @@ test('batch renders each scene once at its final length and removes temp folders
     assert.ok(fs.existsSync(v.mp4Path), 'final video is kept');
     const niche = await getNiche(repo, 'ai-tools');
     const variant = makeVariant({ topic: 'AI coding assistants compared on a real bug fix', hookTemplate: niche.hookTemplates[0] }, niche, 'instagram');
-    const renders = studio.calls.filter(c => (c.cmd === 'make' && !c.deferred) || c.cmd === 'render');
+    // A scene at its native 10 s is rendered by make itself; a stretched scene by make --no-render + render.
+    const renders = studio.calls.filter(c => (c.cmd === 'make' && !c.deferred) || c.cmd === 'render')
+      .map(c => ({ ...c, duration: c.cmd === 'make' ? 10 : c.duration }));
     assert.equal(renders.length, variant.scenes.length, JSON.stringify(studio.calls.map(c => c.cmd)));
     for (const r of renders) {
-      assert.equal(r.cmd, 'render');
+      assert.ok(r.cmd === 'render' || r.cmd === 'make');
       assert.equal(r.duration, Math.round(variant.targetSec / variant.scenes.length * 100) / 100);
     }
     assert.deepEqual(left(), []);

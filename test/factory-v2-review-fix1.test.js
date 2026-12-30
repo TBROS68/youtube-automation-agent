@@ -50,12 +50,13 @@ test('body comes from the idea content, no filler lines', () => {
     for (const f of FILLER) assert.ok(!v.script.includes(f), p + ' filler: ' + f);
     for (const l of v.lines) assert.ok(idea.topic.includes(l) || idea.angle.includes(l), 'line not from idea: ' + l);
   }
-  // English idea: body beats are Vietnamese keyword sentences, never English fragments.
-  const x = makeVariant(xIdea('Restaking yields dropped again this week, here is what changed'), crypto, 'instagram');
+  // English idea: body beats are the post's own sentences (review round 3: keep the source content), never fragments.
+  const post = 'Restaking yields dropped again this week, here is what changed';
+  const x = makeVariant(xIdea(post), crypto, 'instagram');
   for (const f of FILLER) assert.ok(!x.script.includes(f));
   assert.ok(x.lines.length >= 1);
-  for (const l of x.lines) assert.ok(VI.test(l) || xIdea('Restaking yields dropped again this week, here is what changed').angle.includes(l), 'beat: ' + l);
-  assert.ok(x.lines.some(l => VI.test(l)), 'Vietnamese frame: ' + x.lines.join(' '));
+  for (const l of x.lines) assert.ok(post.includes(l) || /^Nguồn: @/.test(l), 'beat: ' + l);
+  assert.ok(x.lines.some(l => post.includes(l)), 'source sentence: ' + x.lines.join(' '));
 });
 
 test('length comes from several scenes, each stretched at most 1.5x, within the platform range', () => {
