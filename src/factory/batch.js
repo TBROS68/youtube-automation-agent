@@ -34,19 +34,29 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
   const pool = styles.length ? styles : nicheStyles.length ? nicheStyles : STARTERS;
   fs.mkdirSync(VIDEO_DIR, { recursive: true });
 
+  // Learn from metrics when there are any: 80% best hook/style, 20% explore. Otherwise rotate.
+  const plan = preferHook ? null : await require('./learn').planNextBatch(repo, account, n);
+  const ideaScore = new Map(plan ? (await require('./learn').computeStats(repo, { nicheId: niche.id })).ideas.map(s => [s.key, s.medianViews]) : []);
+  const learned = plan && (await repo.db.get('SELECT COUNT(*) AS c FROM metrics')).c > 0 ? plan.picks : null;
+
   const made = [];
   for (let i = 0; i < n; i++) {
     const mine = await repo.listVideos({ accountId });
     const usedIdeas = new Set(mine.map(v => v.ideaId).filter(Boolean));
     const ideas = (await listIdeas(repo, { nicheId: niche.id })).filter(x => x.status !== 'dropped');
     // Best scored idea this account has not used yet; when all are used, reuse by rotation.
-    const idea = ideas.find(x => !usedIdeas.has(x.id)) || ideas[mine.length % Math.max(1, ideas.length)];
+    let fresh = ideas.filter(x => !usedIdeas.has(x.id));
+    // Ideas that already did well (by their posted videos) go first when learning.
+    if (learned && ideaScore.size) fresh = [...fresh].sort((a, b) => (ideaScore.get(b.id) ?? -1) - (ideaScore.get(a.id) ?? -1));
+    const idea = fresh[0] || ideas[mine.length % Math.max(1, ideas.length)];
     if (!idea) throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
     const k = mine.length;
-    const hook = pickHook(niche, account, k, preferHook);
+    const hook = learned
+      ? { hookId: learned[i].hookId, template: niche.hookTemplates[Number(learned[i].hookId.split(':').pop())] || '{topic}' }
+      : pickHook(niche, account, k, preferHook);
     const topic = idea.topic.replace(/^#/, '');
     const v = makeVariant({ ...idea, hook: hook.template.replace('{topic}', topic) }, niche, account.platform, { lang: account.lang });
-    const styleId = pool[k % pool.length];
+    const styleId = learned && pool.includes(learned[i].styleId) ? learned[i].styleId : pool[k % pool.length];
     let video = await repo.createVideo({ accountId, topic: idea.topic, script: v.script, styleId, caption: v.caption, hashtags: v.hashtags });
     video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: hook.hookId, variant: account.platform });
     const bad = checkText(v.script + '\n' + v.caption, niche);
