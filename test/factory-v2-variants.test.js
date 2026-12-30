@@ -28,5 +28,5 @@ test('shorter platforms get fewer points, crypto variants carry the disclaimer',
 test('a variant with a banned claim is flagged', () => {
   const crypto = SEED.find(n => n.id === 'crypto-defi');
   const v = makeVariant({ ...idea, hook: 'Coin này chắc chắn lãi' }, crypto, 'tiktok');
-  assert.deepEqual(v.blocked, ['chắc chắn lãi']);
+  assert.deepEqual(v.blocked, ['chắc chắn lãi', 'guaranteed return']);
 });
