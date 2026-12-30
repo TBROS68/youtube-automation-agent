@@ -230,11 +230,13 @@ create_launcher() {
   if [ "$1" = Darwin ]; then
     [ -d "$HOME/Desktop" ] && ln -sf "$start" "$HOME/Desktop/Kenh Video.command"
     printf '\nCài xong. Mở bằng "Kenh Video" trên màn hình, hoặc chạy: %s\n' "$start"
+    printf 'MCP cho agent: node %s/src/factory/mcp/server.js (stdio)\n' "$2"
   else
     menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$menu"
     printf '[Desktop Entry]\nType=Application\nName=Kênh Video\nExec="%s"\nTerminal=true\nCategories=AudioVideo;\n' "$start" >"$menu/kenh-video.desktop"
     printf '\nCài xong. Mở "Kênh Video" trong danh sách ứng dụng, hoặc chạy: %s\n' "$start"
+    printf 'MCP cho agent: node %s/src/factory/mcp/server.js (stdio)\n' "$2"
   fi
 }
 

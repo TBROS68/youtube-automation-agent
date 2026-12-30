@@ -177,6 +177,7 @@ function Install-App {
     New-Shortcut (Join-Path ([Environment]::GetFolderPath($folder)) 'Kenh Video.lnk')
   }
   Write-Host "`nCài xong. Mở bằng biểu tượng `"Kenh Video`" trên màn hình." -ForegroundColor Green
+  Write-Host "MCP cho agent: node `"$InstallDir\src\factory\mcp\server.js`" (stdio)"
   if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $InstallDir 'install\start.cmd') -WorkingDirectory $InstallDir }
 }
 

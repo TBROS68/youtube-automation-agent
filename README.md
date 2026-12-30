@@ -24,6 +24,36 @@ File cài tạo `.env` và `studio/.env` từ file mẫu nếu chưa có. Chạy
 
 **Gỡ:** xoá biểu tượng và thư mục `%LOCALAPPDATA%\KenhVideo` (Windows) hoặc `~/.kenh-video` (macOS, Linux). Video đã làm nằm trong đó, hãy chép ra trước.
 
+## Xưởng video tự động (factory) và MCP cho agent
+
+Các trang của factory: `/factory/accounts` (tài khoản, ngách, profile aliasmode), `/factory/approval` (duyệt), `/factory/schedule` (lịch), `/factory/errors` (lỗi, video cần kiểm), `/factory/insights` (báo cáo top hook, style, chủ đề theo ngách và nền tảng), `/factory/settings` (khoá zernio, aliasmode).
+
+Ngách có sẵn: `crypto-defi` và `ai-tools`. Gắn ngách cho tài khoản bằng `nicheId`.
+
+Khoá lấy ý tưởng từ X: thêm `X_BEARER_TOKEN=...` vào `.env`. Chưa có khoá thì không lấy được trend từ X.
+
+**MCP cho agent.** `npm run factory:mcp` chạy MCP server qua stdio, dùng chung dữ liệu với ứng dụng (`data/factory.db`). Không cần mở ứng dụng trước: agent tự bật server khi kết nối. Các tool: `list_accounts`, `add_account`, `list_niches`, `upsert_niche`, `list_ideas`, `collect_ideas`, `generate_batch`, `list_pending`, `approve`, `reject`, `schedule_view`, `list_errors`, `retry`, `metrics_report`, `top_performers`.
+
+Nối vào Grok Bot (hoặc Claude Desktop, Cursor): thêm một MCP server kiểu stdio với lệnh dưới đây.
+
+- Linux/macOS, lệnh: `node`, tham số: `/home/<tên bạn>/.kenh-video/app/src/factory/mcp/server.js`
+- Windows, lệnh: `node`, tham số: `C:\Users\<tên bạn>\AppData\Local\KenhVideo\app\src\factory\mcp\server.js`
+
+Nếu agent chạy trên máy khác với máy cài ứng dụng thì nó không gọi được server này, vì stdio chỉ chạy trên cùng máy.
+
+Cấu hình dạng file (Claude Desktop):
+
+```json
+{
+  "mcpServers": {
+    "kenh-video-factory": {
+      "command": "node",
+      "args": ["/home/<tên bạn>/.kenh-video/app/src/factory/mcp/server.js"]
+    }
+  }
+}
+```
+
 ## Cài thủ công
 
 Cần Node.js 22 trở lên, FFmpeg, Google Chrome, và Python với `pip install vieneu edge-tts` nếu muốn video có lời.
