@@ -214,6 +214,8 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   const minScenes = Math.ceil(min / (SCENE_SEC * MAX_STRETCH));
   const keep = Math.max(POINTS[platform], minScenes - 2);
   const content = all.slice(0, Math.max(keep, all.length));
+  // Body quoted as-is from a non-Vietnamese source post: say so on screen.
+  const quoted = content.length > 0 && !VI.test(sourceText(idea).text);
   const beatsBody = [...content];
   // Not enough beats for the platform minimum: show the content beats again (a second pass), never filler.
   for (let i = 0; content.length && 2 + beatsBody.length < minScenes; i++) beatsBody.push(content[i % content.length]);
@@ -223,7 +225,7 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   const endCta = cutWords(niche.disclaimer || follow, LIMITS.cta);
   // Beats: hook, each body beat, closing beat. One starter scene per beat.
   const scenesOut = beatsBody.length ? [
-    { title: hook, lines: beatsBody[0], cta: follow },
+    { title: hook, lines: quoted ? ['(trích bài gốc)'] : beatsBody[0], cta: follow },
     ...beatsBody.map(b => ({ title: hook, lines: b, cta: follow })),
     { title: hook, lines: beatsBody[beatsBody.length - 1], cta: endCta }
   ] : [];
