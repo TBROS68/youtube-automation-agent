@@ -20,16 +20,29 @@ function findBanned(text, niche) {
 // Patterns beyond the fixed phrases: token shilling ($TICKER plus a buy call) and profit promises (percent, guaranteed).
 const BUY = '(?:mua|buy|gom|vao lenh|all in|all-in|xuong tien)';
 const TICKER = '\\$[a-z][a-z0-9]{1,14}\\b';
-const PROFIT = '(?:loi nhuan|loi tuc|profit|returns?|roi)';
+// Distinguish accented words that look alike without accents (lãi/lại, lời/lỗi, thắng/tháng).
+function patternText(text) {
+  const raw = String(text || '').normalize('NFC').toLowerCase();
+  const same = { lai: ['lãi'], loi: ['lời', 'lợi'], thang: ['thắng'], roi: ['roi'] };
+  return norm(raw.replace(/\p{L}+/gu, w => {
+    const n = norm(w);
+    return same[n] && w !== n && !same[n].includes(w) ? '_' : w;
+  }));
+}
+
+const PROFIT = '(?:loi nhuan|loi tuc|loi(?! khuyen\\b)|lai(?! suat\\b)|profit|returns?|roi)';
+const PERCENT = '\\d+(?:[.,]\\d+)?\\s*(?:%|phan tram\\b)';
 const GUARANTEE = '(?:cam ket|dam bao|bao dam|chac chan|guaranteed?|guarantee)';
+const PROMISED = '(?:' + PROFIT + '|thang)';
 const PATTERNS = [
   ['shill token', new RegExp('\\b' + BUY + '\\b.{0,40}' + TICKER + '|' + TICKER + '.{0,40}\\b' + BUY + '\\b|' + TICKER + '.{0,20}\\bx\\d+\\b')],
-  ['profit percent', new RegExp('\\b' + PROFIT + '\\b.{0,25}\\d+(?:[.,]\\d+)?\\s*%|\\d+(?:[.,]\\d+)?\\s*%.{0,25}\\b' + PROFIT + '\\b')],
-  ['guaranteed return', new RegExp('\\b' + PROFIT + '\\b.{0,25}\\b' + GUARANTEE + '\\b|\\b' + GUARANTEE + '\\b.{0,25}\\b' + PROFIT + '\\b')]
+  ['profit percent', new RegExp('\\b' + PROFIT + '\\b.{0,25}' + PERCENT + '|' + PERCENT + '.{0,25}\\b' + PROFIT + '\\b')],
+  ['profit multiple', /\b(?:x2|x10)\b/],
+  ['guaranteed return', new RegExp('\\b' + PROMISED + '\\b.{0,25}\\b' + GUARANTEE + '\\b|\\b' + GUARANTEE + '\\b.{0,25}\\b' + PROMISED + '\\b')]
 ];
 
 function findPatterns(text) {
-  const hay = norm(text);
+  const hay = patternText(text);
   return PATTERNS.filter(([, re]) => re.test(hay)).map(([name]) => name);
 }
 
