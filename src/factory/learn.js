@@ -10,7 +10,7 @@ function median(xs) {
 }
 
 // One row per posted video that has metrics: prefer the 72h snapshot, else 24h.
-async function videoRows(repo, { nicheId, platform } = {}) {
+async function videoRows(repo, { nicheId, platform, realOnly } = {}) {
   return repo.db.all(
     `SELECT v.id AS videoId, v.hookId, v.styleId, v.ideaId, v.topic, a.platform, a.nicheId,
             COALESCE(m72.views, m24.views) AS views,
@@ -21,8 +21,9 @@ async function videoRows(repo, { nicheId, platform } = {}) {
      LEFT JOIN metrics m24 ON m24.videoId = v.id AND m24.ageHours = 24
      LEFT JOIN metrics m72 ON m72.videoId = v.id AND m72.ageHours = 72
      WHERE v.status = 'posted' AND (m24.id IS NOT NULL OR m72.id IS NOT NULL)
-       AND (? IS NULL OR a.nicheId = ?) AND (? IS NULL OR a.platform = ?)`,
-    [nicheId ?? null, nicheId ?? null, platform ?? null, platform ?? null]);
+       AND (? IS NULL OR a.nicheId = ?) AND (? IS NULL OR a.platform = ?)
+       AND (? = 0 OR (COALESCE(m72.fake, 0) = 0 AND COALESCE(m24.fake, 0) = 0))`,
+    [nicheId ?? null, nicheId ?? null, platform ?? null, platform ?? null, realOnly ? 1 : 0]);
 }
 
 function group(rows, keyFn) {
@@ -44,8 +45,8 @@ function group(rows, keyFn) {
 }
 
 // Stats by hook, style and topic for a niche (optionally one platform).
-async function computeStats(repo, { nicheId, platform } = {}) {
-  const rows = await videoRows(repo, { nicheId, platform });
+async function computeStats(repo, { nicheId, platform, realOnly } = {}) {
+  const rows = await videoRows(repo, { nicheId, platform, realOnly });
   return {
     nicheId: nicheId ?? null,
     platform: platform ?? null,
@@ -91,7 +92,9 @@ function pickDimension(candidates, stats, n, offset = 0) {
 async function planNextBatch(repo, account, n) {
   const niche = account.nicheId ? await getNiche(repo, account.nicheId) : null;
   if (!niche) return null;
-  const stats = await computeStats(repo, { nicheId: niche.id, platform: account.platform });
+  // Fake (labelled test) metrics never steer the batch once there are real ones; alone they still can (demo before real posts).
+  const real = await computeStats(repo, { nicheId: niche.id, platform: account.platform, realOnly: true });
+  const stats = real.posts ? real : await computeStats(repo, { nicheId: niche.id, platform: account.platform });
   const hookIds = niche.hookTemplates.map((_, i) => `${niche.id}:${i}`);
   const styles = (account.styleIds || []).filter(s => STARTERS.includes(s));
   const pool = styles.length ? styles : niche.styleIds.filter(s => STARTERS.includes(s));

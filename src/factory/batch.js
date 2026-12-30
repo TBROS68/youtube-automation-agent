@@ -36,7 +36,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
 
   // Learn from metrics when there are any: 80% best hook/style, 20% explore. Otherwise rotate.
   const plan = preferHook ? null : await require('./learn').planNextBatch(repo, account, n);
-  const ideaScore = new Map(plan ? (await require('./learn').computeStats(repo, { nicheId: niche.id })).ideas.map(s => [s.key, s.medianViews]) : []);
+  const learn = require('./learn');
+  const ideaStats = plan ? await learn.computeStats(repo, { nicheId: niche.id, realOnly: true }) : null;
+  const ideaScore = new Map(ideaStats ? (ideaStats.posts ? ideaStats : await learn.computeStats(repo, { nicheId: niche.id })).ideas.map(s => [s.key, s.medianViews]) : []);
   const learned = plan && (await repo.db.get('SELECT COUNT(*) AS c FROM metrics')).c > 0 ? plan.picks : null;
 
   const made = [];
