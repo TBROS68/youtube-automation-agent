@@ -4,8 +4,9 @@ const { LoggedOut, Captcha, screenshot } = require('./common');
 const { uploadTiktok } = require('./tiktok');
 const { uploadYoutube } = require('./youtube');
 const { uploadX } = require('./x');
+const { uploadInstagram } = require('./instagram');
 
-const UPLOADERS = { tiktok: uploadTiktok, youtube: uploadYoutube, x: uploadX };
+const UPLOADERS = { tiktok: uploadTiktok, youtube: uploadYoutube, x: uploadX, instagram: uploadInstagram };
 
 // publish(video, account) -> { ok, postUrl, error, screenshotPath, needsLogin, unknown, configError }
 async function publishAliasmode(video, account, options = {}) {

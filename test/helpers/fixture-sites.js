@@ -53,6 +53,28 @@ const pages = {
       }
     </script></body>`,
   '/i/flow/login': '<!doctype html><body><h1>Sign in to X</h1></body>'
+  ,
+  // Instagram web: home with a Create button, then crop -> edit -> caption -> share.
+  '/instagram/': `<!doctype html><body>
+    <svg aria-label="New post" width="24" height="24" onclick="document.getElementById('dlg').hidden = false"><rect width="24" height="24"/></svg>
+    <div id="dlg" role="dialog" hidden>
+      <input type="file" accept="video/*" onchange="document.getElementById('nx').hidden = false">
+      <div role="button" id="nx" hidden onclick="next()">Next</div>
+      <div id="cap" hidden><div aria-label="Write a caption..." contenteditable="true" role="textbox"></div><div role="button" onclick="share()">Share</div></div>
+      <div id="done"></div>
+    </div>
+    <script>
+      window.steps = 0;
+      function next() { window.steps++; if (window.steps === 2) { document.getElementById('nx').hidden = true; document.getElementById('cap').hidden = false; } }
+      function share() {
+        fetch('/record?caption=' + encodeURIComponent(document.querySelector('[role=textbox]').innerText) + '&steps=' + window.steps
+          + '&file=' + encodeURIComponent(document.querySelector('input[type=file]').files[0].name));
+        document.getElementById('cap').hidden = true;
+        document.getElementById('done').innerHTML = 'Your reel has been shared. <a href="/reel/Cfixture123/">View</a>';
+      }
+    </script></body>`,
+  '/instagram-loggedout/': '<!doctype html><body><h1>login</h1><script>location.replace("/accounts/login/")</script></body>',
+  '/accounts/login/': '<!doctype html><body><h1>Log in to Instagram</h1></body>'
 };
 
 async function startFixtureSites() {

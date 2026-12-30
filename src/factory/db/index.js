@@ -103,7 +103,32 @@ const MIGRATIONS = [
   `ALTER TABLE videos ADD COLUMN ideaId TEXT;
   ALTER TABLE videos ADD COLUMN hookId TEXT;
   ALTER TABLE videos ADD COLUMN variant TEXT;
-  ALTER TABLE videos ADD COLUMN durationSec REAL;`
+  ALTER TABLE videos ADD COLUMN durationSec REAL;`,
+  // v2: instagram accounts. SQLite cannot change a CHECK, so rebuild the table (foreign keys off while migrating).
+  `CREATE TABLE accounts_new (
+    id TEXT PRIMARY KEY,
+    clientId TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL CHECK (platform IN ('tiktok','youtube','x','instagram')),
+    handle TEXT NOT NULL,
+    route TEXT NOT NULL DEFAULT 'aliasmode' CHECK (route IN ('aliasmode','zernio')),
+    aliasProfileId TEXT,
+    zernioAccountId TEXT,
+    niche TEXT NOT NULL DEFAULT '',
+    styleIds TEXT NOT NULL DEFAULT '[]',
+    voice TEXT NOT NULL DEFAULT 'auto',
+    lang TEXT NOT NULL DEFAULT 'vi',
+    postsPerDay INTEGER NOT NULL DEFAULT 1,
+    timezone TEXT NOT NULL DEFAULT 'Asia/Saigon',
+    postWindows TEXT NOT NULL DEFAULT '[]',
+    approvedCount INTEGER NOT NULL DEFAULT 0,
+    autoPost INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','needs_login','paused')),
+    nicheId TEXT
+  );
+  INSERT INTO accounts_new SELECT id, clientId, platform, handle, route, aliasProfileId, zernioAccountId, niche, styleIds,
+    voice, lang, postsPerDay, timezone, postWindows, approvedCount, autoPost, status, nicheId FROM accounts;
+  DROP TABLE accounts;
+  ALTER TABLE accounts_new RENAME TO accounts;`
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
@@ -140,7 +165,7 @@ function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
 }
 
 async function migrate(db) {
-  await db.run('PRAGMA foreign_keys = ON');
+  await db.run('PRAGMA foreign_keys = OFF'); // table rebuilds must not cascade; checked again at the end
   await db.run('CREATE TABLE IF NOT EXISTS factory_migrations (version INTEGER PRIMARY KEY, appliedAt TEXT NOT NULL)');
   const row = await db.get('SELECT MAX(version) AS v FROM factory_migrations');
   for (let v = (row.v || 0) + 1; v <= MIGRATIONS.length; v++) {
@@ -151,9 +176,13 @@ async function migrate(db) {
       await db.run('COMMIT');
     } catch (err) {
       await db.run('ROLLBACK');
+      await db.run('PRAGMA foreign_keys = ON');
       throw err;
     }
   }
+  await db.run('PRAGMA foreign_keys = ON');
+  const broken = await db.all('PRAGMA foreign_key_check');
+  if (broken.length) throw new Error('foreign key check failed after migration');
 }
 
 async function openFactoryDb(file) {
@@ -253,7 +282,7 @@ function cleanAccount(input, creating) {
   const a = pick(input, ACCOUNT_FIELDS);
   if (creating || a.clientId !== undefined) a.clientId = text(a.clientId, 'clientId', { required: true });
   if (creating || a.platform !== undefined) {
-    a.platform = choice(text(a.platform, 'platform', { required: true }), ['tiktok', 'youtube', 'x'], 'platform');
+    a.platform = choice(text(a.platform, 'platform', { required: true }), ['tiktok', 'youtube', 'x', 'instagram'], 'platform');
   }
   if (creating || a.handle !== undefined) a.handle = text(a.handle, 'handle', { required: true });
   a.route = choice(a.route, ['aliasmode', 'zernio'], 'route');
