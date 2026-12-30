@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+  td, th { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; }
+  nav a { margin-right: 12px; }
+  .fake { background: #fff3cd; border: 1px solid #e0c36a; padding: 8px; }
+  section { margin-top: 24px; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+</style>
+</head>
+<body>
+<nav><a href="/factory/accounts">Tài khoản</a><a href="/factory/approval">Hàng chờ duyệt</a><a href="/factory/schedule">Lịch</a><a href="/factory/errors">Lỗi</a><a href="/factory/insights">Báo cáo</a><a href="/factory/settings">Cài đặt</a></nav>
+<h1>Báo cáo: top hook, style, chủ đề</h1>
+<p>Lọc: ngách <select id="niche"><option value="">tất cả</option></select> nền tảng <select id="platform"><option value="">tất cả</option><option>tiktok</option><option>instagram</option><option>x</option><option>youtube</option></select></p>
+<div id="note"></div>
+<div id="out"></div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => n == null ? '' : Math.round(n).toLocaleString('vi-VN');
+function table(title, rows, label) {
+  return `<div><h3>${title}</h3><table><thead><tr><th>${label}</th><th>Số bài</th><th>Views 24h</th><th>Views 72h</th></tr></thead><tbody>` +
+    (rows.slice(0, 10).map(r => `<tr><td>${esc(r.key)}</td><td>${r.posts}</td><td>${fmt(r.medianViews24)}</td><td>${fmt(r.medianViews72)}</td></tr>`).join('') || '<tr><td colspan="4">Chưa có số liệu.</td></tr>') +
+    '</tbody></table></div>';
+}
+async function load() {
+  const q = new URLSearchParams();
+  if (niche.value) q.set('nicheId', niche.value);
+  if (platform.value) q.set('platform', platform.value);
+  const data = await fetch('/factory/api/insights?' + q).then(r => r.json());
+  document.getElementById('note').innerHTML = data.some(d => d.fake) ? '<p class="fake">Có số liệu giả (dữ liệu thử, không phải bài thật).</p>' : '';
+  document.getElementById('out').innerHTML = data.map(d => `<section><h2>${esc(d.nicheId || 'không ngách')} · ${esc(d.platform || 'mọi nền tảng')} <small>(${d.posts} bài có số liệu)</small></h2><div class="cols">` +
+    table('Top hook', d.hooks, 'Hook') + table('Top style', d.styles, 'Style') + table('Top chủ đề', d.topics, 'Chủ đề') + '</div></section>').join('') || '<p>Chưa có số liệu.</p>';
+}
+const niche = document.getElementById('niche'), platform = document.getElementById('platform');
+niche.onchange = platform.onchange = load;
+(async () => {
+  const niches = await fetch('/factory/api/niches').then(r => r.json());
+  for (const n of niches) niche.insertAdjacentHTML('beforeend', `<option value="${esc(n.id)}">${esc(n.name)}</option>`);
+  await load();
+})();
+</script>
+</body>
+</html>

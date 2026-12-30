@@ -6,6 +6,7 @@ const approval = require('./approval');
 const settings = require('./settings');
 const errors = require('./errors');
 const niches = require('./niches');
+const learn = require('./learn');
 const { SHOT_DIR } = require('./publish/aliasmode/common');
 
 const SHOT_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
@@ -96,6 +97,19 @@ function createFactoryRouter(repo) {
     n ? res.json(n) : missing(res, 'niche');
   }));
   router.put('/api/niches/:id', handler(async (req, res) => res.json(await niches.upsertNiche(repo, { ...(req.body || {}), id: req.params.id }))));
+
+  router.get('/insights', web('insights.html'));
+  // One stats block per (niche, platform) that has posted videos with metrics, or the requested filter.
+  router.get('/api/insights', handler(async (req, res) => {
+    const { nicheId, platform } = req.query;
+    const pairs = await repo.db.all(
+      `SELECT DISTINCT a.nicheId, a.platform FROM videos v JOIN accounts a ON a.id = v.accountId JOIN metrics m ON m.videoId = v.id
+       WHERE (? IS NULL OR a.nicheId = ?) AND (? IS NULL OR a.platform = ?) ORDER BY a.nicheId, a.platform`,
+      [nicheId || null, nicheId || null, platform || null, platform || null]);
+    const out = [];
+    for (const p of pairs) out.push(await learn.computeStats(repo, { nicheId: p.nicheId, platform: p.platform }));
+    res.json(out);
+  }));
 
   router.get('/settings', web('settings.html'));
   router.get('/accounts', web('accounts.html'));
