@@ -40,3 +40,27 @@ test('disclaimer is added once for crypto, not for a niche without one', () => {
   assert.equal(addDisclaimer(once, crypto), once);
   assert.equal(addDisclaimer('Pool là gì', ai), 'Pool là gì');
 });
+
+// v2 review fix 4: token shilling and profit promises written in other words.
+const BLOCK_MORE = [
+  'mua $ABC ngay',
+  'lợi nhuận được cam kết',
+  'lợi nhuận 100%',
+  'loi nhuan 100% moi thang',
+  'buy $SOL now',
+  'vào lệnh $ETH đi anh em',
+  '$ABC all in',
+  'Loi nhuan duoc dam bao'
+];
+
+test('shill and profit-promise variants are blocked', () => {
+  for (const s of BLOCK_MORE) {
+    const r = checkText(s, crypto);
+    assert.equal(r.ok, false, s);
+    assert.ok(r.hits.length, s);
+  }
+});
+
+test('neutral mentions of a ticker or a rate still pass', () => {
+  for (const s of ['giá $ETH hôm nay', 'lãi suất staking 5% là gì']) assert.deepEqual(checkText(s, crypto), { ok: true, hits: [] }, s);
+});

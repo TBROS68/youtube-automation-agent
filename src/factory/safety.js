@@ -17,8 +17,24 @@ function findBanned(text, niche) {
   });
 }
 
+// Patterns beyond the fixed phrases: token shilling ($TICKER plus a buy call) and profit promises (percent, guaranteed).
+const BUY = '(?:mua|buy|gom|vao lenh|all in|all-in|xuong tien)';
+const TICKER = '\\$[a-z][a-z0-9]{1,14}\\b';
+const PROFIT = '(?:loi nhuan|loi tuc|profit|returns?|roi)';
+const GUARANTEE = '(?:cam ket|dam bao|bao dam|chac chan|guaranteed?|guarantee)';
+const PATTERNS = [
+  ['shill token', new RegExp('\\b' + BUY + '\\b.{0,40}' + TICKER + '|' + TICKER + '.{0,40}\\b' + BUY + '\\b|' + TICKER + '.{0,20}\\bx\\d+\\b')],
+  ['profit percent', new RegExp('\\b' + PROFIT + '\\b.{0,25}\\d+(?:[.,]\\d+)?\\s*%|\\d+(?:[.,]\\d+)?\\s*%.{0,25}\\b' + PROFIT + '\\b')],
+  ['guaranteed return', new RegExp('\\b' + PROFIT + '\\b.{0,25}\\b' + GUARANTEE + '\\b|\\b' + GUARANTEE + '\\b.{0,25}\\b' + PROFIT + '\\b')]
+];
+
+function findPatterns(text) {
+  const hay = norm(text);
+  return PATTERNS.filter(([, re]) => re.test(hay)).map(([name]) => name);
+}
+
 function checkText(text, niche) {
-  const hits = findBanned(text, niche);
+  const hits = [...findBanned(text, niche), ...findPatterns(text)];
   return { ok: hits.length === 0, hits };
 }
 
@@ -29,4 +45,4 @@ function addDisclaimer(text, niche) {
   return String(text || '').trim() + '\n' + d;
 }
 
-module.exports = { findBanned, checkText, addDisclaimer, norm };
+module.exports = { findBanned, findPatterns, checkText, addDisclaimer, norm };
