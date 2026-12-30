@@ -74,7 +74,12 @@ const pages = {
       }
     </script></body>`,
   '/instagram-loggedout/': '<!doctype html><body><h1>login</h1><script>location.replace("/accounts/login/")</script></body>',
-  '/accounts/login/': '<!doctype html><body><h1>Log in to Instagram</h1></body>'
+  '/accounts/login/': '<!doctype html><body><h1>Log in to Instagram</h1></body>',
+  // Post pages with FAKE counts, for metrics collection.
+  '/metrics/tiktok': '<!doctype html><body><strong data-e2e="video-views">12.5K</strong><strong data-e2e="like-count">830</strong><strong data-e2e="comment-count">41</strong><strong data-e2e="share-count">17</strong></body>',
+  '/metrics/youtube': '<!doctype html><body><span class="view-count">1,234 views</span><like-button-view-model><button aria-label="like this video along with 98 other people">98</button></like-button-view-model><div id="comments-button"><button>7</button></div></body>',
+  '/metrics/x': '<!doctype html><body><article><a href="/test/status/1/analytics">2,048</a><button data-testid="reply">5</button><button data-testid="retweet">11</button><button data-testid="like">64</button></article></body>',
+  '/metrics/instagram': '<!doctype html><body><section>3,210 views</section><section>150 likes</section><section>9 comments</section></body>'
 };
 
 async function startFixtureSites() {
@@ -99,3 +104,4 @@ async function startFixtureSites() {
 }
 
 module.exports = { startFixtureSites };
+

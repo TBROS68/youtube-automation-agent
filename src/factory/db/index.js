@@ -128,7 +128,21 @@ const MIGRATIONS = [
   INSERT INTO accounts_new SELECT id, clientId, platform, handle, route, aliasProfileId, zernioAccountId, niche, styleIds,
     voice, lang, postsPerDay, timezone, postWindows, approvedCount, autoPost, status, nicheId FROM accounts;
   DROP TABLE accounts;
-  ALTER TABLE accounts_new RENAME TO accounts;`
+  ALTER TABLE accounts_new RENAME TO accounts;`,
+  // v2: post metrics snapshots (24h, 72h).
+  `CREATE TABLE metrics (
+    id TEXT PRIMARY KEY,
+    videoId TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    takenAt TEXT NOT NULL,
+    ageHours INTEGER NOT NULL,
+    views INTEGER,
+    likes INTEGER,
+    comments INTEGER,
+    shares INTEGER,
+    saves INTEGER,
+    followersGained INTEGER,
+    fake INTEGER NOT NULL DEFAULT 0
+  );`
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {

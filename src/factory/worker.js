@@ -113,7 +113,7 @@ async function publishDue(repo, video, account, now, options, lockOpts) {
 }
 
 // One pass: top up stock, schedule approved videos, post videos whose time has come.
-async function tick(repo, { now = new Date(), generate = generateForAccount, stock = STOCK, publishOptions, lockOpts, postingTimeoutMs = POSTING_TIMEOUT_MS } = {}) {
+async function tick(repo, { now = new Date(), generate = generateForAccount, stock = STOCK, publishOptions, lockOpts, postingTimeoutMs = POSTING_TIMEOUT_MS, collectMetrics = true } = {}) {
   await reviewStuckPosting(repo, now, postingTimeoutMs);
 
   const accounts = await repo.listAccounts();
@@ -145,6 +145,16 @@ async function tick(repo, { now = new Date(), generate = generateForAccount, sto
     if (!account || account.status === 'paused') continue;
     posted.push(await publishDue(repo, video, account, now, publishOptions, lockOpts));
   }
+  // Metrics at 24h and 72h. Skipped when publishing is stubbed (tests) unless asked.
+  if (collectMetrics) {
+    try {
+      const { errors } = await require('./metrics/collect').collectMetrics(repo, { now });
+      for (const e of errors) console.warn('[worker] metrics: ' + JSON.stringify(e));
+    } catch (err) {
+      console.warn('[worker] metrics: ' + err.message);
+    }
+  }
+
   return posted.filter(Boolean);
 }
 
