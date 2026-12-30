@@ -39,7 +39,7 @@ const call = async (method, url, body) => {
 test('migrations run once and are idempotent', async () => {
   const db2 = await openFactoryDb(path.join(dir, 'factory.db'));
   const rows = await db.all('SELECT version FROM factory_migrations');
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3); // v1 had 2, v2 step 1 adds niches
   await db2.close();
 });
 

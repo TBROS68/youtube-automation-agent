@@ -70,7 +70,22 @@ const MIGRATIONS = [
     name TEXT PRIMARY KEY,
     owner TEXT NOT NULL,
     expiresAt INTEGER NOT NULL
-  );`
+  );`,
+  // v2: niche profiles, and the niche an account belongs to.
+  `CREATE TABLE niches (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    hookTemplates TEXT NOT NULL DEFAULT '[]',
+    styleIds TEXT NOT NULL DEFAULT '[]',
+    voice TEXT NOT NULL DEFAULT 'auto',
+    lang TEXT NOT NULL DEFAULT 'vi',
+    lengths TEXT NOT NULL,
+    hashtags TEXT NOT NULL DEFAULT '[]',
+    bannedClaims TEXT NOT NULL DEFAULT '[]',
+    disclaimer TEXT NOT NULL DEFAULT '',
+    postWindows TEXT NOT NULL DEFAULT '[]'
+  );
+  ALTER TABLE accounts ADD COLUMN nicheId TEXT;`
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
@@ -126,6 +141,7 @@ async function migrate(db) {
 async function openFactoryDb(file) {
   const db = open(file);
   await migrate(db);
+  await require('../niches').seedNiches({ db });
   return db;
 }
 
@@ -205,7 +221,7 @@ function videoFromRow(r) {
 }
 
 const CLIENT_FIELDS = ['name', 'note'];
-const ACCOUNT_FIELDS = ['clientId', 'platform', 'handle', 'route', 'aliasProfileId', 'zernioAccountId', 'niche',
+const ACCOUNT_FIELDS = ['clientId', 'platform', 'handle', 'route', 'aliasProfileId', 'zernioAccountId', 'niche', 'nicheId',
   'styleIds', 'voice', 'lang', 'postsPerDay', 'timezone', 'postWindows', 'status'];
 
 function cleanClient(input, creating) {
@@ -224,7 +240,7 @@ function cleanAccount(input, creating) {
   if (creating || a.handle !== undefined) a.handle = text(a.handle, 'handle', { required: true });
   a.route = choice(a.route, ['aliasmode', 'zernio'], 'route');
   a.status = choice(a.status, ['active', 'needs_login', 'paused'], 'status');
-  for (const f of ['aliasProfileId', 'zernioAccountId', 'niche', 'voice', 'lang']) {
+  for (const f of ['aliasProfileId', 'zernioAccountId', 'niche', 'nicheId', 'voice', 'lang']) {
     if (a[f] !== undefined) a[f] = text(a[f], f) ?? '';
   }
   if (a.styleIds !== undefined) a.styleIds = stringList(a.styleIds, 'styleIds');
@@ -273,6 +289,7 @@ function createRepo(db) {
     async createAccount(input) {
       const a = cleanAccount(input, true);
       if (!(await repo.getClient(a.clientId))) throw bad('clientId does not exist');
+      if (a.nicheId && !(await db.get('SELECT id FROM niches WHERE id = ?', [a.nicheId]))) throw bad('nicheId does not exist');
       const id = newId('acc');
       const keys = ['id', ...Object.keys(a)];
       await db.run(`INSERT INTO accounts (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, [id, ...Object.values(a)]);
@@ -291,6 +308,7 @@ function createRepo(db) {
       if (!(await repo.getAccount(id))) return undefined;
       const a = cleanAccount(input, false);
       if (a.clientId && !(await repo.getClient(a.clientId))) throw bad('clientId does not exist');
+      if (a.nicheId && !(await db.get('SELECT id FROM niches WHERE id = ?', [a.nicheId]))) throw bad('nicheId does not exist');
       await update(db, 'accounts', id, a);
       return repo.getAccount(id);
     },

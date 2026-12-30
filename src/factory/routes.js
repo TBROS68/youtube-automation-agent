@@ -5,6 +5,7 @@ const { openFactoryDb, createRepo } = require('./db');
 const approval = require('./approval');
 const settings = require('./settings');
 const errors = require('./errors');
+const niches = require('./niches');
 const { SHOT_DIR } = require('./publish/aliasmode/common');
 
 const SHOT_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
@@ -88,6 +89,13 @@ function createFactoryRouter(repo) {
     const videos = (await repo.listVideos({ status: 'scheduled' })).filter(v => v.scheduledAt);
     res.json(videos.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)));
   }));
+
+  router.get('/api/niches', handler(async (req, res) => res.json(await niches.listNiches(repo))));
+  router.get('/api/niches/:id', handler(async (req, res) => {
+    const n = await niches.getNiche(repo, req.params.id);
+    n ? res.json(n) : missing(res, 'niche');
+  }));
+  router.put('/api/niches/:id', handler(async (req, res) => res.json(await niches.upsertNiche(repo, { ...(req.body || {}), id: req.params.id }))));
 
   router.get('/settings', web('settings.html'));
   router.get('/accounts', web('accounts.html'));
