@@ -59,7 +59,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     const v = makeVariant({ ...idea, hookTemplate: hook.template }, niche, account.platform, { lang: account.lang });
     const styleId = learned && pool.includes(learned[i].styleId) ? learned[i].styleId : pool[k % pool.length];
     let video = await repo.createVideo({ accountId, topic: idea.topic, script: v.script, styleId, caption: v.caption, hashtags: v.hashtags });
-    video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: hook.hookId, variant: account.platform });
+    // Store the hook template actually filled (it may differ from the one chosen).
+    const ti = v.hookTemplate ? niche.hookTemplates.indexOf(v.hookTemplate) : -1;
+    video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: ti >= 0 ? `${niche.id}:${ti}` : null, variant: account.platform });
     const bad = checkText(v.script + '\n' + v.caption, niche);
     if (!bad.ok) {
       transition(video, 'failed');
@@ -67,7 +69,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
       continue;
     }
     try {
-      const r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice });
+      const r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice, styles: pool });
+      // Store the style of the hook scene as rendered.
+      if (r.styles && r.styles[0] !== styleId) video = await repo.updateVideo(video.id, { styleId: r.styles[0] });
       const mp4Path = path.join(VIDEO_DIR, video.id + '.mp4');
       fs.copyFileSync(r.mp4, mp4Path);
       transition(video, 'rendered');

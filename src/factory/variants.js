@@ -120,22 +120,24 @@ const genericHooks = niche => GENERIC_HOOKS[niche.id] || GENERIC_DEFAULT;
 
 // Template and slot repeat a word ("Công cụ AI này làm AI tool"): skip that template.
 function repeats(template, slot) {
-  const tw = new Set(template.replace('{topic}', ' ').toLowerCase().match(/[a-z0-9]+/g) || []);
-  return (slot.toLowerCase().match(/[a-z0-9]+/g) || []).some(w => w.length > 1 && tw.has(w));
+  const words = x => x.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const tw = new Set(words(template.replace('{topic}', ' ')));
+  return words(slot).some(w => tw.has(w) && (/\d/.test(w) ? w.length > 1 : /[a-z]/.test(w) || w.length > 2));
 }
 
 // Keep a hook that is already a short Vietnamese sentence and does not paste in a non-Vietnamese topic.
 // Otherwise fill the chosen niche template with the slot; if it does not fit, use another template.
 // The slot is never shortened; if no template fits it, use a generic hook.
-function buildHook(idea, niche) {
+// Returns { text, template }: template is the hook template actually filled, null when a ready hook or a generic hook is used.
+function buildHookInfo(idea, niche) {
   const given = clean(idea.hook);
   const topic = clean(idea.topic).replace(/^#/, '');
   const pasted = topic && !VI.test(topic) && given.toLowerCase().includes(topic.toLowerCase());
-  if (!idea.hookTemplate && given && VI.test(given) && fits(given, LIMITS.title) && !pasted) return given;
+  if (!idea.hookTemplate && given && VI.test(given) && fits(given, LIMITS.title) && !pasted) return { text: given, template: null };
 
   const slot = slotOf(idea);
   const generic = genericHooks(niche).find(h => fits(h, LIMITS.title));
-  if (!slot) return generic;
+  if (!slot) return { text: generic, template: null };
   const templates = [];
   if (idea.hookTemplate) templates.push(idea.hookTemplate);
   for (const t of niche.hookTemplates || []) if (!templates.includes(t)) templates.push(t);
@@ -144,9 +146,13 @@ function buildHook(idea, niche) {
   for (const t of usable) {
     if (repeats(t, slot)) continue;
     const filled = clean(t.replace(/\{topic\}/g, slot));
-    if (fits(filled, LIMITS.title)) return filled;
+    if (fits(filled, LIMITS.title)) return { text: filled, template: t };
   }
-  return generic;
+  return { text: generic, template: null };
+}
+
+function buildHook(idea, niche) {
+  return buildHookInfo(idea, niche).text;
 }
 
 // Body beats for a non-Vietnamese trend: the trend text itself, quoted whole (or whole clauses of it), the numbers it
@@ -210,7 +216,8 @@ const POINTS = { instagram: 2, x: 3, youtube: 3, tiktok: 4 };
 function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   if (!PLATFORMS.includes(platform)) throw new Error('unknown platform: ' + platform);
   const [min, max] = niche.lengths[platform];
-  const hook = buildHook(idea, niche);
+  const hookInfo = buildHookInfo(idea, niche);
+  const hook = hookInfo.text;
   const all = bodyLines(idea).filter(l => l !== hook);
   const lines = all.slice(0, POINTS[platform]);
   const follow = 'Theo dõi để xem thêm';
@@ -234,7 +241,7 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   const mid = Math.round((min + max) / 2);
   const targetSec = Math.min(mid, max, Math.floor(scenes * SCENE_SEC * MAX_STRETCH));
 
-  const v = { platform, targetSec, title: hook, lines, cta: endCta, hook, scenes: beats };
+  const v = { platform, targetSec, hookTemplate: hookInfo.template, title: hook, lines, cta: endCta, hook, scenes: beats };
   v.script = [v.title, ...v.lines, v.cta].join('\n');
   const tags = niche.hashtags || [];
   v.caption = addDisclaimer([idea.topic, ...tags].join(' '), niche);
@@ -299,18 +306,22 @@ async function renderScene(styleId, scene, lang, sec, voice) {
 async function renderVariant(styleId, v) {
   const scenes = v.scenes || [{ title: v.title, lines: v.lines, cta: v.cta }];
   const sec = Math.round((v.targetSec / scenes.length) * 100) / 100;
-  const start = Math.max(0, STYLES.indexOf(styleId));
+  // Scenes cycle only within the styles the account chose (v.styles); the hook scene uses styleId.
+  const pool = (v.styles || []).filter(s => STYLES.includes(s));
+  if (!pool.includes(styleId)) pool.unshift(styleId);
+  const start = pool.indexOf(styleId);
+  const sceneStyles = scenes.map((_, i) => pool[(start + i) % pool.length]);
   const files = [];
   for (let i = 0; i < scenes.length; i++) {
-    files.push(await renderScene(STYLES[(start + i) % STYLES.length], scenes[i], v.lang, sec, v.voice));
+    files.push(await renderScene(sceneStyles[i], scenes[i], v.lang, sec, v.voice));
   }
-  if (files.length === 1) return { jobId: path.basename(path.dirname(files[0])), mp4: files[0] };
+  if (files.length === 1) return { jobId: path.basename(path.dirname(files[0])), mp4: files[0], styles: sceneStyles };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-variant-'));
   const list = path.join(dir, 'list.txt');
   fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\\\''")}'`).join('\n'));
   const mp4 = path.join(dir, 'out.mp4');
   execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', mp4]);
-  return { jobId: files.map(f => path.basename(path.dirname(f))).join(','), mp4 };
+  return { jobId: files.map(f => path.basename(path.dirname(f))).join(','), mp4, styles: sceneStyles };
 }
 
 module.exports = { makeVariant, renderVariant, renderScene, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };
