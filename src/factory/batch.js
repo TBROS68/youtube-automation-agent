@@ -65,7 +65,7 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     let video = await repo.createVideo({ accountId, topic: idea.topic, script: v.script, styleId, caption: v.caption, hashtags: v.hashtags });
     // Store the hook template actually filled (it may differ from the one chosen).
     const ti = v.hookTemplate ? niche.hookTemplates.indexOf(v.hookTemplate) : -1;
-    video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: ti >= 0 ? `${niche.id}:${ti}` : null, variant: account.platform });
+    video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: ti >= 0 ? `${niche.id}:${ti}` : null, variant: account.platform, basedOnFakeData });
     const bad = checkText(v.script + '\n' + v.caption, niche);
     if (!bad.ok) {
       transition(video, 'failed');

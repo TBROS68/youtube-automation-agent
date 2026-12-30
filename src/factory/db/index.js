@@ -156,6 +156,8 @@ const MIGRATIONS = [
     (SELECT MAX(p.finishedAt) FROM post_attempts p WHERE p.videoId = videos.id),
     scheduledAt, createdAt)
   WHERE status = 'posted';`,
+  // v2 review round 3: remember that a video's hook/idea choice was based on fake (demo) metrics.
+  `ALTER TABLE videos ADD COLUMN basedOnFakeData INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
@@ -291,7 +293,7 @@ function attemptFromRow(r) {
 }
 
 function videoFromRow(r) {
-  return r && { ...r, hashtags: JSON.parse(r.hashtags) };
+  return r && { ...r, hashtags: JSON.parse(r.hashtags), ...('basedOnFakeData' in r ? { basedOnFakeData: Boolean(r.basedOnFakeData) } : {}) };
 }
 
 const CLIENT_FIELDS = ['name', 'note'];
@@ -471,7 +473,7 @@ function createRepo(db) {
     async updateVideo(id, fields) {
       if (fields.postUrl !== undefined) fields = { ...fields, postUrl: httpUrlOrNull(fields.postUrl) };
       await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt',
-        'ideaId', 'hookId', 'variant', 'durationSec', 'postedAt']));
+        'ideaId', 'hookId', 'variant', 'durationSec', 'postedAt', 'basedOnFakeData']));
       if (fields.hashtags) await db.run('UPDATE videos SET hashtags = ? WHERE id = ?', [JSON.stringify(fields.hashtags), id]);
       return repo.getVideo(id);
     },
