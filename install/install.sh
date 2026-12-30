@@ -217,7 +217,7 @@ create_launcher() {
     printf 'cd %q\n' "$2"
     echo 'mkdir -p logs && node scripts/worker.js >>logs/worker.log 2>&1 &'
     echo 'worker=$!'
-    echo "trap 'kill \\"\$worker\\" 2>/dev/null' EXIT"
+    echo "trap 'kill \"\$worker\" 2>/dev/null' EXIT"
     printf 'node %q "$@"\n' "$2/scripts/launch.js"
   } >"$start"
   chmod +x "$start"
