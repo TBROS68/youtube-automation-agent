@@ -83,6 +83,11 @@ async function main() {
     if (Date.now() > deadline) throw new Error('Ứng dụng không khởi động được');
     await new Promise(resolve => setTimeout(resolve, 300));
   }
+  // Windows start.cmd passes --with-worker: start the worker only for a fresh app, never a second one
+  if (process.argv.includes('--with-worker')) {
+    const worker = spawn(process.execPath, [path.join(ROOT, 'scripts', 'worker.js')], { cwd: ROOT, stdio: 'inherit' });
+    process.on('exit', () => worker.kill());
+  }
   console.log(`\nĐang chạy ở ${url}\nGiữ cửa sổ này mở để video lên đúng lịch. Đóng cửa sổ là tắt ứng dụng.\n`);
   show();
 }
