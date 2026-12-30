@@ -12,7 +12,7 @@
 main() {
   set -uo pipefail
 
-  local repo='https://github.com/TBROS68/youtube-automation-agent.git'
+  local repo="${KENH_REPO:-https://github.com/TBROS68/youtube-automation-agent.git}"
   local branch='master' dir="$HOME/.kenh-video/app" launch=1
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -81,7 +81,9 @@ main() {
       || die 'Không tải được ứng dụng từ GitHub. Kiểm tra mạng rồi chạy lại.'
     ok 'Đã tải'
   fi
-  [ -f "$dir/scripts/launch.js" ] || die 'Bản trên GitHub chưa có phần hợp nhất với LumReels. Merge PR 5 trước rồi chạy lại.'
+  # Tạo .env từ file mẫu nếu chưa có. Chạy lại để cập nhật không ghi đè.
+  [ -f "$dir/.env" ] || cp "$dir/.env.example" "$dir/.env"
+  [ -f "$dir/studio/.env" ] || cp "$dir/studio/.env.example" "$dir/studio/.env"
 
   step '4/5 Cài thư viện (lần đầu mất vài phút)'
   (cd "$dir" && run npm install --no-audit --no-fund) || die 'Cài thư viện bị lỗi. Kiểm tra mạng rồi chạy lại.'
@@ -211,7 +213,12 @@ create_launcher() {
   {
     echo '#!/usr/bin/env bash'
     printf 'export PATH=%q:"$PATH"\n' "$(dirname "$(command -v node)"):$(dirname "$(command -v ffmpeg)")"
-    printf 'exec node %q "$@"\n' "$2/scripts/launch.js"
+    # Worker chạy nền cùng ứng dụng, tắt theo khi ứng dụng tắt
+    printf 'cd %q\n' "$2"
+    echo 'mkdir -p logs && node scripts/worker.js >>logs/worker.log 2>&1 &'
+    echo 'worker=$!'
+    echo "trap 'kill \\"\$worker\\" 2>/dev/null' EXIT"
+    printf 'node %q "$@"\n' "$2/scripts/launch.js"
   } >"$start"
   chmod +x "$start"
 

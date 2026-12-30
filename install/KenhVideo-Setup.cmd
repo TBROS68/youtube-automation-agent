@@ -141,8 +141,10 @@ function Install-App {
     if ($code -ne 0) { throw 'Không tải được ứng dụng từ GitHub. Kiểm tra mạng rồi chạy lại.' }
     Write-Ok 'Đã tải'
   }
-  if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'scripts\launch.js'))) {
-    throw 'Bản trên GitHub chưa có phần hợp nhất với LumReels. Merge PR 5 trước rồi chạy lại.'
+  # Tạo .env từ file mẫu nếu chưa có. Chạy lại để cập nhật không ghi đè.
+  foreach ($rel in @('.env', 'studio\.env')) {
+    $target = Join-Path $InstallDir $rel
+    if (-not (Test-Path -LiteralPath $target)) { Copy-Item -LiteralPath "$target.example" -Destination $target }
   }
 
   Write-Step '4/5 Cài thư viện (lần đầu mất vài phút)'

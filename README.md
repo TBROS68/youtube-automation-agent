@@ -16,6 +16,10 @@ curl -fsSL https://raw.githubusercontent.com/TBROS68/youtube-automation-agent/ma
 
 **Cập nhật:** tắt ứng dụng rồi chạy lại file cài. Video, lịch đăng và cài đặt được giữ nguyên.
 
+Biểu tượng **Kenh Video** mở ứng dụng và chạy luôn worker đăng bài ở nền, không cần mở thêm cửa sổ. Đóng cửa sổ của ứng dụng là tắt cả hai.
+
+File cài tạo `.env` và `studio/.env` từ file mẫu nếu chưa có. Chạy lại để cập nhật không ghi đè hai file này.
+
 **Chuyển sang máy khác:** mỗi máy có video, lịch đăng, khoá AI và kết nối YouTube riêng. File cài không mang theo những thứ này.
 
 **Gỡ:** xoá biểu tượng và thư mục `%LOCALAPPDATA%\KenhVideo` (Windows) hoặc `~/.kenh-video` (macOS, Linux). Video đã làm nằm trong đó, hãy chép ra trước.
