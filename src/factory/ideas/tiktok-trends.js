@@ -31,9 +31,15 @@ function parseCount(s) {
 function ideasFromHashtags(rows, niche) {
   const words = (niche.hashtags || []).map(h => h.replace(/^#/, '').toLowerCase());
   const keys = niche.id === 'crypto-defi' ? ['crypto', 'defi', 'bitcoin', 'btc', 'eth', 'blockchain', 'web3']
-    : niche.id === 'ai-tools' ? ['ai', 'aitools', 'chatgpt', 'artificialintelligence', 'congcuai'] : words;
-  const match = rows.filter(r => keys.some(k => r.tag.toLowerCase().includes(k)));
-  const picked = match.length ? match : rows;
+    : niche.id === 'ai-tools' ? ['ai', 'aitools', 'aivideo', 'chatgpt', 'artificialintelligence', 'congcuai'] : words;
+  // Whole-word match: the key is the tag, or a part of it split by _ . -, or the start of a longer tag when the key is 4+ chars
+  // (#cryptonews). Short keys like "ai" never match inside a word ("said").
+  const hit = (tag, k) => {
+    const t = tag.toLowerCase();
+    if (t === k || t.split(/[^\p{L}\p{N}]+/u).includes(k)) return true;
+    return k.length >= 4 && t.startsWith(k);
+  };
+  const picked = rows.filter(r => keys.some(k => hit(r.tag, k)));
   const top = Math.max(1, ...picked.map(r => parseCount(r.posts)));
   const hooks = niche.hookTemplates || ['{topic}'];
   return picked.map((r, i) => {
