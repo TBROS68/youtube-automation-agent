@@ -12,15 +12,20 @@ const { saveIdeas } = require('../src/factory/ideas/store');
 const { transition } = require('../src/factory/state');
 const { fixtureMp4 } = require('./helpers/fixture-mp4');
 
-let dir, db, repo, account;
+let dir, db, repo, account, previousDemo;
 before(async () => {
+  previousDemo = process.env.FACTORY_DEMO;
+  process.env.FACTORY_DEMO = '1';
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-learn-'));
   db = await openFactoryDb(path.join(dir, 'factory.db'));
   repo = createRepo(db);
   const c = await repo.createClient({ name: 'L' });
   account = await repo.createAccount({ clientId: c.id, platform: 'tiktok', handle: '@l', nicheId: 'crypto-defi', postWindows: ['07:00-09:00'] });
 });
-after(async () => { await db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+after(async () => {
+  if (previousDemo === undefined) delete process.env.FACTORY_DEMO; else process.env.FACTORY_DEMO = previousDemo;
+  await db.close(); fs.rmSync(dir, { recursive: true, force: true });
+});
 
 async function posted(hookId, styleId, views, ideaId) {
   let v = await repo.createVideo({ accountId: account.id, topic: 'topic ' + hookId, styleId });
@@ -53,6 +58,7 @@ test('hook A with 3x the views of hook B: next batch leans to A, keeps 20% explo
 
   await saveIdeas(repo, Array.from({ length: 10 }, (_, i) => ({ nicheId: 'crypto-defi', source: 'llm', topic: 'ý tưởng ' + i, angle: 'a; b', score: 1 - i / 20 })));
   const vids = await generateBatch(repo, account.id, 10, { render: async () => ({ mp4: fixtureMp4() }) });
+  assert.ok(vids.every(v => v.basedOnFakeData === true), 'batch is labelled as based on fake data');
   const made = vids.map(v => v.hookId);
   assert.ok(made.filter(h => h === 'crypto-defi:0').length >= 7, made.join(','));
   assert.ok(made.some(h => h !== 'crypto-defi:0'), 'batch still tries other hooks');

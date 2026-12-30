@@ -32,6 +32,8 @@ Ngách có sẵn: `crypto-defi` và `ai-tools`. Gắn ngách cho tài khoản b�
 
 Khoá lấy ý tưởng từ X: thêm `X_BEARER_TOKEN=...` vào `.env`. Chưa có khoá thì không lấy được trend từ X.
 
+Số liệu giả (fake=1) chỉ được dùng để chọn video khi đặt `FACTORY_DEMO=1`, và không bao giờ cho tài khoản bật đăng tự động. Video tạo theo số liệu giả có nhãn `basedOnFakeData: true`.
+
 **MCP cho agent.** `npm run factory:mcp` chạy MCP server qua stdio, dùng chung dữ liệu với ứng dụng (`data/factory.db`). Không cần mở ứng dụng trước: agent tự bật server khi kết nối. Các tool: `list_accounts`, `add_account`, `list_niches`, `upsert_niche`, `list_ideas`, `collect_ideas`, `generate_batch`, `list_pending`, `approve`, `reject`, `schedule_view`, `list_errors`, `retry`, `metrics_report`, `top_performers`.
 
 Nối vào Grok Bot (hoặc Claude Desktop, Cursor): thêm một MCP server kiểu stdio với lệnh dưới đây.

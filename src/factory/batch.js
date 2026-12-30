@@ -38,8 +38,12 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
   const plan = preferHook ? null : await require('./learn').planNextBatch(repo, account, n);
   const learn = require('./learn');
   const ideaStats = plan ? await learn.computeStats(repo, { nicheId: niche.id, realOnly: true }) : null;
-  const ideaScore = new Map(ideaStats ? (ideaStats.posts ? ideaStats : await learn.computeStats(repo, { nicheId: niche.id })).ideas.map(s => [s.key, s.medianViews]) : []);
-  const learned = plan && (await repo.db.get('SELECT COUNT(*) AS c FROM metrics')).c > 0 ? plan.picks : null;
+  const demo = learn.allowFake(account);
+  const fakeIdeaStats = ideaStats && !ideaStats.posts && demo ? await learn.computeStats(repo, { nicheId: niche.id }) : null;
+  const ideaScore = new Map(ideaStats ? (fakeIdeaStats || ideaStats).ideas.map(s => [s.key, s.medianViews]) : []);
+  const metricCount = await repo.db.get('SELECT COUNT(*) AS c FROM metrics' + (demo ? '' : ' WHERE fake = 0'));
+  const learned = plan && metricCount.c > 0 ? plan.picks : null;
+  const basedOnFakeData = Boolean(learned && (plan.fake || (fakeIdeaStats && fakeIdeaStats.fake && ideaScore.size)));
 
   const made = [];
   for (let i = 0; i < n; i++) {
@@ -86,7 +90,7 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     }
     made.push(video);
   }
-  return made;
+  return basedOnFakeData ? made.map(v => ({ ...v, basedOnFakeData: true })) : made;
 }
 
 module.exports = { generateBatch, probeDuration };

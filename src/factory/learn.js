@@ -88,13 +88,20 @@ function pickDimension(candidates, stats, n, offset = 0) {
   return picks;
 }
 
+// Fake metrics steer choices only in explicit demo mode, and never for auto-posting accounts.
+const allowFake = account => process.env.FACTORY_DEMO === '1' && !account.autoPost;
+
 // Plan the next n videos for an account: hook template index + style for each.
 async function planNextBatch(repo, account, n) {
   const niche = account.nicheId ? await getNiche(repo, account.nicheId) : null;
   if (!niche) return null;
-  // Fake (labelled test) metrics never steer the batch once there are real ones; alone they still can (demo before real posts).
   const real = await computeStats(repo, { nicheId: niche.id, platform: account.platform, realOnly: true });
-  const stats = real.posts ? real : await computeStats(repo, { nicheId: niche.id, platform: account.platform });
+  let stats = real;
+  if (!real.posts && allowFake(account)) {
+    // Real metrics on any platform of this niche replace fake ones.
+    const nicheReal = await computeStats(repo, { nicheId: niche.id, realOnly: true });
+    if (!nicheReal.posts) stats = await computeStats(repo, { nicheId: niche.id, platform: account.platform });
+  }
   const hookIds = niche.hookTemplates.map((_, i) => `${niche.id}:${i}`);
   const styles = (account.styleIds || []).filter(s => STARTERS.includes(s));
   const pool = styles.length ? styles : niche.styleIds.filter(s => STARTERS.includes(s));
@@ -106,4 +113,4 @@ async function planNextBatch(repo, account, n) {
   };
 }
 
-module.exports = { median, computeStats, pickDimension, planNextBatch };
+module.exports = { median, computeStats, pickDimension, planNextBatch, allowFake };
