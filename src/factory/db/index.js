@@ -142,7 +142,13 @@ const MIGRATIONS = [
     saves INTEGER,
     followersGained INTEGER,
     fake INTEGER NOT NULL DEFAULT 0
-  );`
+  );`,
+  // v2 review fix 2: one snapshot per video and age. Drop duplicates already stored, keeping the earliest.
+  `DELETE FROM metrics WHERE rowid NOT IN (
+    SELECT rowid FROM metrics m WHERE m.rowid = (
+      SELECT x.rowid FROM metrics x WHERE x.videoId = m.videoId AND x.ageHours = m.ageHours ORDER BY x.takenAt, x.rowid LIMIT 1)
+  );
+  CREATE UNIQUE INDEX metrics_video_age ON metrics (videoId, ageHours);`,
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {

@@ -78,11 +78,13 @@ async function readPost(page, platform, url) {
 async function saveMetric(repo, videoId, ageHours, counts, { takenAt = new Date(), fake = false } = {}) {
   const id = 'met_' + crypto.randomBytes(6).toString('hex');
   await repo.db.run(
-    `INSERT INTO metrics (id, videoId, takenAt, ageHours, views, likes, comments, shares, saves, followersGained, fake)
+    `INSERT OR IGNORE INTO metrics (id, videoId, takenAt, ageHours, views, likes, comments, shares, saves, followersGained, fake)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, videoId, takenAt.toISOString(), ageHours, counts.views ?? null, counts.likes ?? null, counts.comments ?? null,
       counts.shares ?? null, counts.saves ?? null, counts.followersGained ?? null, fake ? 1 : 0]);
-  return repo.db.get('SELECT * FROM metrics WHERE id = ?', [id]);
+  // Ignored when this snapshot already exists (parallel collect): return the stored one.
+  return (await repo.db.get('SELECT * FROM metrics WHERE id = ?', [id]))
+    || repo.db.get('SELECT * FROM metrics WHERE videoId = ? AND ageHours = ?', [videoId, ageHours]);
 }
 
 // When the video was posted: the successful attempt's finish time, else unknown.
