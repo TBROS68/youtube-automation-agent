@@ -217,8 +217,12 @@ create_launcher() {
     printf 'cd %q\n' "$2"
     echo 'mkdir -p logs && node scripts/worker.js >>logs/worker.log 2>&1 &'
     echo 'worker=$!'
-    echo "trap 'kill \"\$worker\" 2>/dev/null' EXIT"
-    printf 'node %q "$@"\n' "$2/scripts/launch.js"
+    echo "trap 'kill \"\$worker\" \"\$app\" 2>/dev/null' EXIT"
+    # Chạy nền rồi wait: bash chỉ xử lý tín hiệu ngay khi đang wait, nên đóng cửa sổ mới tắt được cả hai
+    printf 'node %q "$@" &\n' "$2/scripts/launch.js"
+    echo 'app=$!'
+    echo "trap 'exit 0' HUP INT TERM"
+    echo 'wait "$app"'
   } >"$start"
   chmod +x "$start"
 
