@@ -123,7 +123,16 @@ async function tick(repo, { now = new Date(), generate = generateForAccount, sto
       const videos = await repo.listVideos({ accountId: account.id });
       const ready = videos.filter(v => ['draft', 'rendered', 'awaiting_approval', 'approved', 'scheduled'].includes(v.status)).length;
       const want = Math.min(stock, account.postsPerDay) - ready;
-      if (want > 0) await generate(repo, account.id, want);
+      if (want > 0) {
+        // Accounts with a niche get videos from saved ideas; others keep the v1 templates.
+        if (account.nicheId && generate === generateForAccount) {
+          try {
+            await require('./batch').generateBatch(repo, account.id, want);
+          } catch (err) {
+            console.warn('[worker] ' + account.id + ': ' + err.message);
+          }
+        } else await generate(repo, account.id, want);
+      }
     }
   }
 

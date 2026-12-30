@@ -98,7 +98,12 @@ const MIGRATIONS = [
     score REAL NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','used','dropped')),
     createdAt TEXT NOT NULL
-  );`
+  );`,
+  // v2: which idea, hook template and platform variant a video came from, and its length.
+  `ALTER TABLE videos ADD COLUMN ideaId TEXT;
+  ALTER TABLE videos ADD COLUMN hookId TEXT;
+  ALTER TABLE videos ADD COLUMN variant TEXT;
+  ALTER TABLE videos ADD COLUMN durationSec REAL;`
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
@@ -407,7 +412,8 @@ function createRepo(db) {
     },
     async updateVideo(id, fields) {
       if (fields.postUrl !== undefined) fields = { ...fields, postUrl: httpUrlOrNull(fields.postUrl) };
-      await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt']));
+      await update(db, 'videos', id, pick(fields, ['topic', 'script', 'styleId', 'mp4Path', 'caption', 'status', 'scheduledAt', 'postUrl', 'error', 'postingStartedAt',
+        'ideaId', 'hookId', 'variant', 'durationSec']));
       if (fields.hashtags) await db.run('UPDATE videos SET hashtags = ? WHERE id = ?', [JSON.stringify(fields.hashtags), id]);
       return repo.getVideo(id);
     },

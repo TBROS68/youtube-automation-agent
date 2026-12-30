@@ -1,0 +1,74 @@
+// v2 generation: videos come from saved ideas and the niche's hook templates, one platform variant per account.
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { transition } = require('./state');
+const { STARTERS } = require('./generate');
+const { getNiche } = require('./niches');
+const { listIdeas } = require('./ideas/store');
+const { makeVariant, renderVariant } = require('./variants');
+const { checkText } = require('./safety');
+
+const VIDEO_DIR = path.join(__dirname, '..', '..', 'data', 'factory', 'videos');
+
+function probeDuration(file) {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
+  return Math.round(Number(String(out).trim()) * 100) / 100;
+}
+
+// Pick the hook template for the k-th video of an account: rotate, and prefer templates that won before (learn.js, step 9).
+function pickHook(niche, account, k, prefer) {
+  const hooks = niche.hookTemplates.length ? niche.hookTemplates : ['{topic}'];
+  const idx = prefer ? prefer(hooks, k) : k % hooks.length;
+  return { hookId: `${niche.id}:${idx}`, template: hooks[idx] };
+}
+
+async function generateBatch(repo, accountId, n, { render = renderVariant, preferHook } = {}) {
+  const account = await repo.getAccount(accountId);
+  if (!account) throw new Error(`Account not found: ${accountId}`);
+  if (!account.nicheId) throw new Error(`account ${accountId} has no nicheId`);
+  const niche = await getNiche(repo, account.nicheId);
+  if (!niche) throw new Error('niche not found: ' + account.nicheId);
+  const styles = account.styleIds.filter(s => STARTERS.includes(s));
+  const nicheStyles = niche.styleIds.filter(s => STARTERS.includes(s));
+  const pool = styles.length ? styles : nicheStyles.length ? nicheStyles : STARTERS;
+  fs.mkdirSync(VIDEO_DIR, { recursive: true });
+
+  const made = [];
+  for (let i = 0; i < n; i++) {
+    const mine = await repo.listVideos({ accountId });
+    const usedIdeas = new Set(mine.map(v => v.ideaId).filter(Boolean));
+    const ideas = (await listIdeas(repo, { nicheId: niche.id })).filter(x => x.status !== 'dropped');
+    // Best scored idea this account has not used yet; when all are used, reuse by rotation.
+    const idea = ideas.find(x => !usedIdeas.has(x.id)) || ideas[mine.length % Math.max(1, ideas.length)];
+    if (!idea) throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
+    const k = mine.length;
+    const hook = pickHook(niche, account, k, preferHook);
+    const topic = idea.topic.replace(/^#/, '');
+    const v = makeVariant({ ...idea, hook: hook.template.replace('{topic}', topic) }, niche, account.platform, { lang: account.lang });
+    const styleId = pool[k % pool.length];
+    let video = await repo.createVideo({ accountId, topic: idea.topic, script: v.script, styleId, caption: v.caption, hashtags: v.hashtags });
+    video = await repo.updateVideo(video.id, { ideaId: idea.id, hookId: hook.hookId, variant: account.platform });
+    const bad = checkText(v.script + '\n' + v.caption, niche);
+    if (!bad.ok) {
+      transition(video, 'failed');
+      made.push(await repo.updateVideo(video.id, { status: video.status, error: 'blocked by safety filter: ' + bad.hits.join(', ') }));
+      continue;
+    }
+    try {
+      const r = await render(styleId, { ...v, lang: account.lang });
+      const mp4Path = path.join(VIDEO_DIR, video.id + '.mp4');
+      fs.copyFileSync(r.mp4, mp4Path);
+      transition(video, 'rendered');
+      transition(video, account.autoPost ? 'approved' : 'awaiting_approval');
+      video = await repo.updateVideo(video.id, { mp4Path, status: video.status, durationSec: probeDuration(mp4Path) });
+    } catch (err) {
+      transition(video, 'failed');
+      video = await repo.updateVideo(video.id, { status: video.status, error: err.message });
+    }
+    made.push(video);
+  }
+  return made;
+}
+
+module.exports = { generateBatch, probeDuration };

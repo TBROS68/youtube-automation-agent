@@ -1,6 +1,7 @@
 require('../utils/env');
 const { openFactoryDb, createRepo } = require('../src/factory/db');
 const { generateForAccount } = require('../src/factory/generate');
+const { generateBatch } = require('../src/factory/batch');
 
 function arg(name) {
   const i = process.argv.indexOf('--' + name);
@@ -16,8 +17,9 @@ function arg(name) {
   }
   const db = await openFactoryDb();
   try {
-    const videos = await generateForAccount(createRepo(db), accountId, n);
-    for (const v of videos) console.log([v.id, v.status, v.styleId, v.topic, v.mp4Path || '', v.error || ''].join('\t'));
+    // --ideas: v2 batch from saved ideas and niche hooks
+    const videos = await (process.argv.includes('--ideas') ? generateBatch : generateForAccount)(createRepo(db), accountId, n);
+    for (const v of videos) console.log([v.id, v.status, v.styleId, v.topic, v.mp4Path || '', v.error || '', ...(v.ideaId ? [v.ideaId, v.hookId, v.variant, v.durationSec + 's'] : [])].join('\t'));
     if (videos.some(v => v.status === 'failed')) process.exitCode = 1;
   } finally {
     await db.close();
