@@ -30,14 +30,17 @@ function patternText(text) {
   }));
 }
 
-const PROFIT = '(?:loi nhuan|loi tuc|loi(?! khuyen\\b)|lai(?! suat\\b)|profit|returns?|roi)';
+const PROFIT = '(?:loi nhuan|loi tuc|(?<!tra )loi(?! (?:khuyen|nhac|ket)\\b)|lai(?! suat\\b)|profit|returns?|roi)';
 const PERCENT = '\\d+(?:[.,]\\d+)?\\s*(?:%|phan tram\\b)';
+// Profit and percent in the same clause only: never across punctuation.
+const GAP = '[^.!?,;:\n]{0,25}';
 const GUARANTEE = '(?:cam ket|dam bao|bao dam|chac chan|guaranteed?|guarantee)';
 const PROMISED = '(?:' + PROFIT + '|thang)';
 const PATTERNS = [
   ['shill token', new RegExp('\\b' + BUY + '\\b.{0,40}' + TICKER + '|' + TICKER + '.{0,40}\\b' + BUY + '\\b|' + TICKER + '.{0,20}\\bx\\d+\\b')],
-  ['profit percent', new RegExp('\\b' + PROFIT + '\\b.{0,25}' + PERCENT + '|' + PERCENT + '.{0,25}\\b' + PROFIT + '\\b')],
-  ['profit multiple', /\b(?:x2|x10)\b/],
+  ['profit percent', new RegExp('\\b' + PROFIT + '\\b' + GAP + PERCENT + '|' + PERCENT + GAP + '\\b' + PROFIT + '\\b')],
+  // "phóng to x2", "zoom x2": a zoom factor, not a profit multiple.
+  ['profit multiple', /(?<!phong to )(?<!zoom )\b(?:x2|x10)\b/],
   ['guaranteed return', new RegExp('\\b' + PROMISED + '\\b.{0,25}\\b' + GUARANTEE + '\\b|\\b' + GUARANTEE + '\\b.{0,25}\\b' + PROMISED + '\\b')]
 ];
 
