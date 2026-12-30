@@ -4,7 +4,7 @@ const path = require('path');
 // Secrets live in .env (gitignored). Values are never returned in full.
 const ENV_FILE = () => process.env.FACTORY_ENV_FILE || path.join(__dirname, '..', '..', '.env');
 const DEFAULT_ALIASMODE_URL = 'http://127.0.0.1:50400';
-const KEYS = ['ZERNIO_API_KEY', 'ALIASMODE_API_URL', 'ALIASMODE_API_KEY'];
+const KEYS = ['ZERNIO_API_KEY', 'ALIASMODE_API_URL', 'ALIASMODE_API_KEY', 'X_BEARER_TOKEN'];
 
 function readEnvFile() {
   const out = {};

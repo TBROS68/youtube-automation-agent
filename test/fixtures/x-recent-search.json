@@ -1,0 +1,457 @@
+{
+ "note": "FAKE fixture data shaped like X API v2 GET /2/tweets/search/recent. Not real posts.",
+ "crypto-defi": {
+  "data": [
+   {
+    "id": "19111000000000000000",
+    "text": "Stablecoin payments are quietly becoming the default for cross-border payouts https://t.co/fake",
+    "author_id": "ucrypto-defi0",
+    "created_at": "2026-12-30T00:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 900,
+     "retweet_count": 120,
+     "reply_count": 40,
+     "quote_count": 10,
+     "impression_count": 50000
+    }
+   },
+   {
+    "id": "19111000000000000001",
+    "text": "New lending vault caps explained: why utilization spikes liquidations https://t.co/fake",
+    "author_id": "ucrypto-defi1",
+    "created_at": "2026-12-30T01:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 830,
+     "retweet_count": 111,
+     "reply_count": 37,
+     "quote_count": 10,
+     "impression_count": 47000
+    }
+   },
+   {
+    "id": "19111000000000000002",
+    "text": "Restaking yields dropped again this week, here is what changed https://t.co/fake",
+    "author_id": "ucrypto-defi2",
+    "created_at": "2026-12-30T02:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 760,
+     "retweet_count": 102,
+     "reply_count": 34,
+     "quote_count": 10,
+     "impression_count": 44000
+    }
+   },
+   {
+    "id": "19111000000000000003",
+    "text": "A wallet drainer campaign is spreading through fake airdrop links https://t.co/fake",
+    "author_id": "ucrypto-defi3",
+    "created_at": "2026-12-30T03:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 690,
+     "retweet_count": 93,
+     "reply_count": 31,
+     "quote_count": 10,
+     "impression_count": 41000
+    }
+   },
+   {
+    "id": "19111000000000000004",
+    "text": "Layer 2 fees hit a new low after the latest upgrade https://t.co/fake",
+    "author_id": "ucrypto-defi4",
+    "created_at": "2026-12-30T04:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 620,
+     "retweet_count": 84,
+     "reply_count": 28,
+     "quote_count": 10,
+     "impression_count": 38000
+    }
+   },
+   {
+    "id": "19111000000000000005",
+    "text": "DEX aggregators now route most stablecoin swaps https://t.co/fake",
+    "author_id": "ucrypto-defi5",
+    "created_at": "2026-12-30T05:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 550,
+     "retweet_count": 75,
+     "reply_count": 25,
+     "quote_count": 10,
+     "impression_count": 35000
+    }
+   },
+   {
+    "id": "19111000000000000006",
+    "text": "Onchain treasuries: how DAOs track runway https://t.co/fake",
+    "author_id": "ucrypto-defi6",
+    "created_at": "2026-12-30T06:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 480,
+     "retweet_count": 66,
+     "reply_count": 22,
+     "quote_count": 10,
+     "impression_count": 32000
+    }
+   },
+   {
+    "id": "19111000000000000007",
+    "text": "Perp funding rates flipped negative overnight https://t.co/fake",
+    "author_id": "ucrypto-defi7",
+    "created_at": "2026-12-30T07:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 410,
+     "retweet_count": 57,
+     "reply_count": 19,
+     "quote_count": 10,
+     "impression_count": 29000
+    }
+   },
+   {
+    "id": "19111000000000000008",
+    "text": "Account abstraction wallets pass 10M installs https://t.co/fake",
+    "author_id": "ucrypto-defi8",
+    "created_at": "2026-12-30T08:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 340,
+     "retweet_count": 48,
+     "reply_count": 16,
+     "quote_count": 10,
+     "impression_count": 26000
+    }
+   },
+   {
+    "id": "19111000000000000009",
+    "text": "Bitcoin ETF flows turned positive for five straight days https://t.co/fake",
+    "author_id": "ucrypto-defi9",
+    "created_at": "2026-12-30T00:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 270,
+     "retweet_count": 39,
+     "reply_count": 13,
+     "quote_count": 10,
+     "impression_count": 23000
+    }
+   },
+   {
+    "id": "19111000000000000010",
+    "text": "Bridges remain the biggest source of DeFi exploits https://t.co/fake",
+    "author_id": "ucrypto-defi10",
+    "created_at": "2026-12-30T01:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 200,
+     "retweet_count": 30,
+     "reply_count": 10,
+     "quote_count": 10,
+     "impression_count": 20000
+    }
+   },
+   {
+    "id": "19111000000000000011",
+    "text": "Liquid staking tokens as collateral: the hidden loop risk https://t.co/fake",
+    "author_id": "ucrypto-defi11",
+    "created_at": "2026-12-30T02:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 130,
+     "retweet_count": 21,
+     "reply_count": 7,
+     "quote_count": 10,
+     "impression_count": 17000
+    }
+   }
+  ],
+  "includes": {
+   "users": [
+    {
+     "id": "ucrypto-defi0",
+     "username": "fixture_crypto_defi_0"
+    },
+    {
+     "id": "ucrypto-defi1",
+     "username": "fixture_crypto_defi_1"
+    },
+    {
+     "id": "ucrypto-defi2",
+     "username": "fixture_crypto_defi_2"
+    },
+    {
+     "id": "ucrypto-defi3",
+     "username": "fixture_crypto_defi_3"
+    },
+    {
+     "id": "ucrypto-defi4",
+     "username": "fixture_crypto_defi_4"
+    },
+    {
+     "id": "ucrypto-defi5",
+     "username": "fixture_crypto_defi_5"
+    },
+    {
+     "id": "ucrypto-defi6",
+     "username": "fixture_crypto_defi_6"
+    },
+    {
+     "id": "ucrypto-defi7",
+     "username": "fixture_crypto_defi_7"
+    },
+    {
+     "id": "ucrypto-defi8",
+     "username": "fixture_crypto_defi_8"
+    },
+    {
+     "id": "ucrypto-defi9",
+     "username": "fixture_crypto_defi_9"
+    },
+    {
+     "id": "ucrypto-defi10",
+     "username": "fixture_crypto_defi_10"
+    },
+    {
+     "id": "ucrypto-defi11",
+     "username": "fixture_crypto_defi_11"
+    }
+   ]
+  },
+  "meta": {
+   "result_count": 12
+  }
+ },
+ "ai-tools": {
+  "data": [
+   {
+    "id": "1981000000000000000",
+    "text": "This AI tool turns meeting notes into tasks automatically https://t.co/fake",
+    "author_id": "uai-tools0",
+    "created_at": "2026-12-30T00:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 900,
+     "retweet_count": 120,
+     "reply_count": 40,
+     "quote_count": 10,
+     "impression_count": 50000
+    }
+   },
+   {
+    "id": "1981000000000000001",
+    "text": "3 AI tools that replace a video editor for short clips https://t.co/fake",
+    "author_id": "uai-tools1",
+    "created_at": "2026-12-30T01:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 830,
+     "retweet_count": 111,
+     "reply_count": 37,
+     "quote_count": 10,
+     "impression_count": 47000
+    }
+   },
+   {
+    "id": "1981000000000000002",
+    "text": "New AI agent can fill spreadsheets from screenshots https://t.co/fake",
+    "author_id": "uai-tools2",
+    "created_at": "2026-12-30T02:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 760,
+     "retweet_count": 102,
+     "reply_count": 34,
+     "quote_count": 10,
+     "impression_count": 44000
+    }
+   },
+   {
+    "id": "1981000000000000003",
+    "text": "AI coding assistants compared on a real bug fix https://t.co/fake",
+    "author_id": "uai-tools3",
+    "created_at": "2026-12-30T03:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 690,
+     "retweet_count": 93,
+     "reply_count": 31,
+     "quote_count": 10,
+     "impression_count": 41000
+    }
+   },
+   {
+    "id": "1981000000000000004",
+    "text": "Voice cloning tools and the consent problem https://t.co/fake",
+    "author_id": "uai-tools4",
+    "created_at": "2026-12-30T04:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 620,
+     "retweet_count": 84,
+     "reply_count": 28,
+     "quote_count": 10,
+     "impression_count": 38000
+    }
+   },
+   {
+    "id": "1981000000000000005",
+    "text": "AI search engines now cite sources differently https://t.co/fake",
+    "author_id": "uai-tools5",
+    "created_at": "2026-12-30T05:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 550,
+     "retweet_count": 75,
+     "reply_count": 25,
+     "quote_count": 10,
+     "impression_count": 35000
+    }
+   },
+   {
+    "id": "1981000000000000006",
+    "text": "Small AI models that run offline on a laptop https://t.co/fake",
+    "author_id": "uai-tools6",
+    "created_at": "2026-12-30T06:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 480,
+     "retweet_count": 66,
+     "reply_count": 22,
+     "quote_count": 10,
+     "impression_count": 32000
+    }
+   },
+   {
+    "id": "1981000000000000007",
+    "text": "AI image tools add consistent characters https://t.co/fake",
+    "author_id": "uai-tools7",
+    "created_at": "2026-12-30T07:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 410,
+     "retweet_count": 57,
+     "reply_count": 19,
+     "quote_count": 10,
+     "impression_count": 29000
+    }
+   },
+   {
+    "id": "1981000000000000008",
+    "text": "Automating email triage with an AI agent https://t.co/fake",
+    "author_id": "uai-tools8",
+    "created_at": "2026-12-30T08:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 340,
+     "retweet_count": 48,
+     "reply_count": 16,
+     "quote_count": 10,
+     "impression_count": 26000
+    }
+   },
+   {
+    "id": "1981000000000000009",
+    "text": "Prompt templates that make AI writing less generic https://t.co/fake",
+    "author_id": "uai-tools9",
+    "created_at": "2026-12-30T00:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 270,
+     "retweet_count": 39,
+     "reply_count": 13,
+     "quote_count": 10,
+     "impression_count": 23000
+    }
+   },
+   {
+    "id": "1981000000000000010",
+    "text": "AI transcription in Vietnamese got noticeably better https://t.co/fake",
+    "author_id": "uai-tools10",
+    "created_at": "2026-12-30T01:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 200,
+     "retweet_count": 30,
+     "reply_count": 10,
+     "quote_count": 10,
+     "impression_count": 20000
+    }
+   },
+   {
+    "id": "1981000000000000011",
+    "text": "Open-source AI video tools you can run locally https://t.co/fake",
+    "author_id": "uai-tools11",
+    "created_at": "2026-12-30T02:00:00.000Z",
+    "lang": "en",
+    "public_metrics": {
+     "like_count": 130,
+     "retweet_count": 21,
+     "reply_count": 7,
+     "quote_count": 10,
+     "impression_count": 17000
+    }
+   }
+  ],
+  "includes": {
+   "users": [
+    {
+     "id": "uai-tools0",
+     "username": "fixture_ai_tools_0"
+    },
+    {
+     "id": "uai-tools1",
+     "username": "fixture_ai_tools_1"
+    },
+    {
+     "id": "uai-tools2",
+     "username": "fixture_ai_tools_2"
+    },
+    {
+     "id": "uai-tools3",
+     "username": "fixture_ai_tools_3"
+    },
+    {
+     "id": "uai-tools4",
+     "username": "fixture_ai_tools_4"
+    },
+    {
+     "id": "uai-tools5",
+     "username": "fixture_ai_tools_5"
+    },
+    {
+     "id": "uai-tools6",
+     "username": "fixture_ai_tools_6"
+    },
+    {
+     "id": "uai-tools7",
+     "username": "fixture_ai_tools_7"
+    },
+    {
+     "id": "uai-tools8",
+     "username": "fixture_ai_tools_8"
+    },
+    {
+     "id": "uai-tools9",
+     "username": "fixture_ai_tools_9"
+    },
+    {
+     "id": "uai-tools10",
+     "username": "fixture_ai_tools_10"
+    },
+    {
+     "id": "uai-tools11",
+     "username": "fixture_ai_tools_11"
+    }
+   ]
+  },
+  "meta": {
+   "result_count": 12
+  }
+ }
+}

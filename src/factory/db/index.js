@@ -85,7 +85,20 @@ const MIGRATIONS = [
     disclaimer TEXT NOT NULL DEFAULT '',
     postWindows TEXT NOT NULL DEFAULT '[]'
   );
-  ALTER TABLE accounts ADD COLUMN nicheId TEXT;`
+  ALTER TABLE accounts ADD COLUMN nicheId TEXT;`,
+  // v2: topic ideas from trends and competitors.
+  `CREATE TABLE ideas (
+    id TEXT PRIMARY KEY,
+    nicheId TEXT NOT NULL REFERENCES niches(id),
+    source TEXT NOT NULL CHECK (source IN ('x_trend','tiktok_trend','competitor','llm')),
+    sourceUrl TEXT,
+    topic TEXT NOT NULL,
+    hook TEXT NOT NULL DEFAULT '',
+    angle TEXT NOT NULL DEFAULT '',
+    score REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','used','dropped')),
+    createdAt TEXT NOT NULL
+  );`
 ];
 
 function open(file = process.env.FACTORY_DB || DEFAULT_PATH) {
