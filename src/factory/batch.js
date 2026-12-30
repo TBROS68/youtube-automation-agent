@@ -72,6 +72,11 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
       made.push(await repo.updateVideo(video.id, { status: video.status, error: 'blocked by safety filter: ' + bad.hits.join(', ') }));
       continue;
     }
+    if (v.skip) {
+      transition(video, 'failed');
+      made.push(await repo.updateVideo(video.id, { status: video.status, error: 'skipped before render: ' + v.skip }));
+      continue;
+    }
     let r;
     try {
       r = await render(styleId, { ...v, lang: account.lang, voice: niche.voice, styles: pool });
