@@ -45,9 +45,9 @@ function runDaily(dir, mode = '') {
 
 test('starts without credentials, reports them, and refuses to generate without an AI', async (t) => {
   const dir = freshCopy(t);
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  // Port 0: the OS picks a free port; read it back from the startup log.
   const server = spawn(process.execPath, ['-r', BLOCK_NETWORK, path.join(dir, 'index.js')], {
-    env: cleanEnv({ PORT: String(port) })
+    env: cleanEnv({ PORT: '0' })
   });
   t.after(() => server.kill());
 
@@ -61,6 +61,8 @@ test('starts without credentials, reports them, and refuses to generate without 
     server.on('exit', code => reject(new Error(`exited with ${code}\n${output}`)));
   });
 
+  const port = Number(output.match(/running on port (\d+)/)[1]);
+  assert.ok(port > 0, 'assigned port: ' + port);
   const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
   assert.strictEqual(health.initialized, true);
   assert.deepStrictEqual(

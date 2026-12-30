@@ -32,7 +32,7 @@ class YouTubeAutomationAgent {
     this.app = express();
     this.studio = new Studio();
     this.pipeline = null;
-    this.port = Number(process.env.PORT) || 3456;
+    this.port = process.env.PORT === undefined || process.env.PORT === "" ? 3456 : Number(process.env.PORT);
     this.isInitialized = false;
   }
 
@@ -189,14 +189,15 @@ class YouTubeAutomationAgent {
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
 
     const server = this.app.listen(PORT, HOST, () => {
+      this.port = server.address().port; // PORT=0: the OS picked the port
       this.studio.start();
-      console.log(chalk.green(`\n✅ YouTube Automation Agent running on port ${PORT}`));
+      console.log(chalk.green(`\n✅ YouTube Automation Agent running on port ${server.address().port}`));
       console.log(chalk.gray('─'.repeat(50)));
-      console.log(chalk.white('📊 Dashboard: ') + chalk.cyan(`http://localhost:${PORT}`));
-      console.log(chalk.white('🎞️  Video studio: ') + chalk.cyan(`http://localhost:${PORT}/studio`));
-      console.log(chalk.white('🔧 API Health: ') + chalk.cyan(`http://localhost:${PORT}/health`));
-      console.log(chalk.white('📅 Schedule: ') + chalk.cyan(`http://localhost:${PORT}/schedule`));
-      console.log(chalk.white('📈 Analytics: ') + chalk.cyan(`http://localhost:${PORT}/analytics`));
+      console.log(chalk.white('📊 Dashboard: ') + chalk.cyan(`http://localhost:${this.port}`));
+      console.log(chalk.white('🎞️  Video studio: ') + chalk.cyan(`http://localhost:${this.port}/studio`));
+      console.log(chalk.white('🔧 API Health: ') + chalk.cyan(`http://localhost:${this.port}/health`));
+      console.log(chalk.white('📅 Schedule: ') + chalk.cyan(`http://localhost:${this.port}/schedule`));
+      console.log(chalk.white('📈 Analytics: ') + chalk.cyan(`http://localhost:${this.port}/analytics`));
       console.log(chalk.gray('─'.repeat(50)));
       console.log(chalk.yellow('\n🤖 Scheduled videos are published automatically. Turn daily video making on or off on the dashboard.'));
     });
