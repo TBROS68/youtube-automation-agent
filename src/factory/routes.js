@@ -64,7 +64,24 @@ function createFactoryRouter(repo) {
     (await repo.deleteAccount(req.params.id)) ? res.json({ ok: true }) : missing(res, 'account');
   }));
 
-  router.get('/approval', (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'web', 'approval.html')));
+  const web = file => handler(async (req, res) => {
+    const html = await fs.promises.readFile(path.join(__dirname, '..', '..', 'web', file), 'utf8');
+    const current = '/factory/' + path.basename(file, '.html');
+    const links = [
+      ['/', '← Trang chính'],
+      ['/factory/accounts', 'Tài khoản'],
+      ['/factory/approval', 'Hàng chờ duyệt'],
+      ['/factory/schedule', 'Lịch'],
+      ['/factory/errors', 'Lỗi'],
+      ['/factory/insights', 'Báo cáo'],
+      ['/factory/settings', 'Cài đặt']
+    ];
+    const nav = '<style>body > nav { display: flex; flex-wrap: wrap; gap: 8px 16px; } body > nav a { margin-right: 0; } body > nav a[aria-current="page"] { font-weight: 700; color: #111; text-underline-offset: 4px; text-decoration-thickness: 2px; }</style>'
+      + '<nav>' + links.map(([href, label]) => '<a ' + (href === current ? 'aria-current="page" ' : '') + 'href="' + href + '">' + label + '</a>').join('') + '</nav>';
+    res.send(html.replace('<nav></nav>', () => nav));
+  });
+
+  router.get('/approval', web('approval.html'));
   router.get('/api/approval', handler(async (req, res) => res.json(await approval.queue(repo))));
   router.post('/api/videos/:id/approve', handler(async (req, res) => res.json(await approval.approve(repo, req.params.id))));
   router.post('/api/videos/:id/reject', handler(async (req, res) => res.json(await approval.reject(repo, req.params.id))));
@@ -74,7 +91,6 @@ function createFactoryRouter(repo) {
     res.sendFile(path.resolve(v.mp4Path));
   }));
 
-  const web = file => (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'web', file));
   router.get('/errors', web('errors.html'));
   router.get('/schedule', web('schedule.html'));
   router.get('/api/errors', handler(async (req, res) => res.json(await errors.listErrors(repo))));
