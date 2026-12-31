@@ -183,56 +183,119 @@ function wrapLines(s, n) {
   return out;
 }
 
-// Body beats: one beat per sentence of the source, keeping every sentence whole (a long sentence wraps onto
-// several lines of its beat). Returns beats as arrays of lines.
-const MAX_BEAT_LINES = 3; // chat shows the hook as a line too, and a scene holds 4 lines
-function bodyBeats(idea) {
-  const { text, meta } = sourceText(idea);
-  const beats = [];
-  for (const sentence of sentences(text)) {
-    const lines = wrapLines(sentence, LIMITS.line);
-    for (let i = 0; i < lines.length; i += MAX_BEAT_LINES) beats.push(lines.slice(i, i + MAX_BEAT_LINES));
-  }
-  // Where the quoted post came from.
+// Where the quoted post came from, or the post count of a TikTok hashtag trend.
+function sourceLine(idea) {
   const h = /(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status\//.exec(idea.sourceUrl || '');
-  if (h && h[1] !== 'i' && beats.length) beats.push(['Nguồn: @' + h[1] + ' trên X']);
+  if (h && h[1] !== 'i') return ['Nguồn: @' + h[1] + ' trên X'];
   // A TikTok hashtag trend has only its post count besides the tag.
-  const posts = /^([\d.]+[KMB]?) posts on TikTok$/.exec(meta);
-  if (posts && beats.length) beats.push(['TikTok: ' + posts[1] + ' bài đăng']);
-  return beats;
+  const posts = /^([\d.]+[KMB]?) posts on TikTok$/.exec(sourceText(idea).meta);
+  if (posts) return ['TikTok: ' + posts[1] + ' bài đăng'];
+  return null;
 }
 
-const POINTS = { instagram: 2, x: 3, youtube: 3, tiktok: 4 };
+const MAX_BEAT_LINES = 3; // chat shows the hook as a line too, and a scene holds 4 lines
+const SCENE_CAPS = { instagram: 6, x: 7, youtube: 8, tiktok: 10 }; // total scenes, including hook and closing
+const round = x => Math.round(x * 100) / 100;
+const sum = a => a.reduce((x, y) => x + y, 0);
+
+// 3 s base reading time plus 1/30 s per character.
+function minSceneSec(scene) {
+  return Math.ceil((3 + len(scene.lines.join(' ')) / 30) * 10 - 1e-9) / 10;
+}
 
 function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   if (!PLATFORMS.includes(platform)) throw new Error('unknown platform: ' + platform);
   const [min, max] = niche.lengths[platform];
   const hookInfo = buildHookInfo(idea, niche);
   const hook = hookInfo.text;
-  const all = bodyBeats(idea).filter(b => !(b.length === 1 && b[0] === hook));
-  // Shorter platforms show fewer beats, but never drop below what the minimum length needs.
-  const minScenes = Math.ceil(min / (SCENE_SEC * MAX_STRETCH));
-  const keep = Math.max(POINTS[platform], minScenes - 2);
-  const content = all.slice(0, Math.max(keep, all.length));
-  // Body quoted as-is from a non-Vietnamese source post: say so on screen.
-  const quoted = content.length > 0 && !VI.test(sourceText(idea).text);
-  const beatsBody = [...content];
-  // Not enough beats for the platform minimum: show the content beats again (a second pass), never filler.
-  for (let i = 0; content.length && 2 + beatsBody.length < minScenes; i++) beatsBody.push(content[i % content.length]);
-  const lines = beatsBody.flat();
-
+  const mid = Math.round((min + max) / 2);
   const follow = 'Theo dõi để xem thêm';
   const endCta = cutWords(niche.disclaimer || follow, LIMITS.cta);
-  // Beats: hook, each body beat, closing beat. One starter scene per beat.
-  const scenesOut = beatsBody.length ? [
-    { title: hook, lines: quoted ? ['(trích bài gốc)'] : beatsBody[0], cta: follow },
-    ...beatsBody.map(b => ({ title: hook, lines: b, cta: follow })),
-    { title: hook, lines: beatsBody[beatsBody.length - 1], cta: endCta }
-  ] : [];
-  const beats = scenesOut;
-  const scenes = beats.length;
-  const mid = Math.round((min + max) / 2);
-  const targetSec = Math.min(mid, max, Math.floor(scenes * SCENE_SEC * MAX_STRETCH));
+  const maxScene = SCENE_SEC * MAX_STRETCH;
+  const minScenes = Math.ceil(min / maxScene);
+  const cap = Math.max(SCENE_CAPS[platform], minScenes);
+  const attribution = sourceLine(idea);
+
+  // One group per sentence: a sentence goes into the video whole or not at all.
+  const groups = [];
+  for (const sentence of sentences(sourceText(idea).text)) {
+    if (sentence === hook) continue;
+    const wrapped = wrapLines(sentence, LIMITS.line);
+    const group = [];
+    for (let i = 0; i < wrapped.length; i += MAX_BEAT_LINES) group.push(wrapped.slice(i, i + MAX_BEAT_LINES));
+    groups.push(group);
+  }
+  // Body quoted as-is from a non-Vietnamese source post: say so on screen.
+  const quoted = groups.length > 0 && !VI.test(sourceText(idea).text);
+
+  const build = body => {
+    if (!body.length) return [];
+    const out = [quoted ? ['(trích bài gốc)'] : body[0], ...body, body[body.length - 1]]
+      .map((b, i, a) => ({ title: hook, lines: b, cta: i === a.length - 1 ? endCta : follow }));
+    for (const s of out) s.minSec = minSceneSec(s);
+    if (quoted) out[0].minSec = minSceneSec({ lines: [hook] });
+    return out;
+  };
+  const bodyOf = chosen => {
+    const body = chosen.flat();
+    if (body.length && attribution) body.push(attribution);
+    return body;
+  };
+  const fitsIn = (chosen, budget) => {
+    const s = build(bodyOf(chosen));
+    return s.length <= cap && s.every(x => x.minSec <= maxScene) && sum(s.map(x => x.minSec)) <= budget + 1e-9;
+  };
+
+  // First whole sentences that fit; reserve time and a scene for the source line.
+  const chosen = [];
+  if (groups.length) {
+    const budget = fitsIn([groups[0]], mid) ? mid : max;
+    for (const g of groups) {
+      if (!fitsIn([...chosen, g], budget)) break;
+      chosen.push(g);
+    }
+  }
+  const shown = [...chosen];
+  // Not enough beats for the platform minimum: show the content again (a second pass), whole sentences only, never filler.
+  for (let i = 0; chosen.length && build(bodyOf(shown)).length < minScenes; i++) {
+    shown.push(chosen[i % chosen.length]);
+    if (i > 100) break;
+  }
+  const beats = build(bodyOf(shown));
+  const lines = bodyOf(shown).flat();
+  const required = round(sum(beats.map(s => s.minSec)));
+  const capacity = beats.length * maxScene;
+  let targetSec = Math.min(mid, max, Math.floor(capacity));
+  if (required > targetSec) targetSec = Math.min(max, Math.ceil(required));
+
+  // Give each scene its minimum, then spread the remaining time without stretching any scene past 15 s.
+  if (beats.length) {
+    const times = beats.map(s => s.minSec);
+    let rest = Math.max(0, targetSec - required);
+    for (let n = 0; n < 20 && rest > 0.001; n++) {
+      const active = times.map((t, i) => i).filter(i => times[i] < maxScene - 0.001);
+      if (!active.length) break;
+      const weight = sum(active.map(i => beats[i].minSec));
+      let used = 0;
+      for (const i of active) {
+        const add = Math.min(maxScene - times[i], rest * beats[i].minSec / weight);
+        times[i] += add;
+        used += add;
+      }
+      rest -= used;
+    }
+    // Tenths of a second are whole frames at 30 fps.
+    let total = 0;
+    beats.forEach((s, i) => {
+      s.sec = Math.min(maxScene, Math.max(s.minSec, Math.floor(times[i] * 10 + 1e-6) / 10));
+      total += Math.round(s.sec * 10);
+    });
+    let left = Math.round(targetSec * 10) - total;
+    for (let n = 0; left > 0 && n < 1000; n++) {
+      const s = beats[n % beats.length];
+      if (s.sec < maxScene - 0.001) { s.sec = round(s.sec + 0.1); left--; }
+    }
+  }
 
   const v = { platform, targetSec, hookTemplate: hookInfo.template, title: hook, lines, cta: endCta, hook, scenes: beats };
   v.script = [v.title, ...v.lines, v.cta].join('\n');
@@ -240,10 +303,14 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   v.caption = addDisclaimer([idea.topic, ...tags].join(' '), niche);
   v.hashtags = tags;
   const safety = checkText(v.script + '\n' + v.caption, niche);
-  v.blocked = safety.ok ? null : safety.hits;
+  // Shortening the video must not let a banned claim in the omitted part of the post through.
+  const fullSafety = checkText(sourceText(idea).text, niche);
+  const hits = [...new Set([...safety.hits, ...fullSafety.hits])];
+  v.blocked = hits.length ? hits : null;
   // No real body content, or the length cannot reach the platform range: the video must not be rendered.
-  if (!content.length) v.skip = 'no body content';
+  if (!chosen.length) v.skip = groups.length ? `first sentence does not fit in ${max}s` : 'no body content';
   else if (targetSec < min || targetSec > max) v.skip = `duration ${targetSec}s outside ${min}-${max}s`;
+  else if (required > targetSec + 1e-9 || beats.length > cap) v.skip = `not enough reading time in ${targetSec}s`;
   return v;
 }
 
@@ -255,24 +322,48 @@ function runLumreels(args) {
 }
 
 // Scale a starter scene from its 10 s timeline to `sec` seconds: text timings, composition and sfx.
-function stretchScene(jobDir, sec) {
+function stretchScene(jobDir, sec, factory = false) {
   const file = path.join(jobDir, 'scene', 'index.html');
   let html = fs.readFileSync(file, 'utf8');
   const m = /(<script id="lr-data" type="application\/json">)(.*?)(<\/script>)/s.exec(html);
   const data = JSON.parse(m[2]);
   const base = data.times.duration;
-  if (sec === base) return;
+  if (sec === base && !factory) return;
   const k = sec / base;
   const r = x => Math.round(x * k * 100) / 100;
   for (const key of ['title', 'cta', 'gap']) data.times[key] = r(data.times[key]);
   data.times.lines = data.times.lines.map(r);
   data.times.duration = sec;
+  const scaled = { ...data.times, lines: [...data.times.lines] };
+  if (factory) {
+    // All text appears early, leaving most of the scene to read it before the CTA.
+    const span = Math.min(sec * 0.22, 1.6);
+    const n = data.times.lines.length;
+    const first = n ? span * 0.35 : 0;
+    const gap = n > 1 ? (span - first) / (n - 1) : 0;
+    data.times.title = Math.min(data.times.title, round(sec * 0.02));
+    data.times.lines = data.times.lines.map((t, i) => Math.min(t, round(first + i * gap)));
+    data.times.gap = Math.min(data.times.gap, round(gap));
+    data.early = true;
+  }
   html = html.slice(0, m.index + m[1].length) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(m.index + m[1].length + m[2].length);
   html = html.replace(/data-duration="[\d.]+"/, `data-duration="${sec}"`).replace(/duration: [\d.]+, fps/, `duration: ${sec}, fps`);
   fs.writeFileSync(file, html);
   const audioFile = path.join(jobDir, 'scene', 'audio.json');
   const audio = JSON.parse(fs.readFileSync(audioFile, 'utf8'));
-  for (const s of audio.sfx || []) s.t = r(s.t);
+  for (const s of audio.sfx || []) {
+    const old = r(s.t);
+    s.t = old;
+    if (!factory) continue;
+    const i = scaled.lines.indexOf(old);
+    if (old === scaled.title) s.t = data.times.title;
+    else if (i >= 0) s.t = data.times.lines[i];
+    else if (s.name === 'typing') {
+      // Chat typing indicator precedes its message.
+      const j = scaled.lines.findIndex(t => Math.abs(t - old - 0.7 * k) < 0.05);
+      if (j >= 0) s.t = Math.max(0, round(data.times.lines[j] - Math.min(0.3, data.times.lines[j])));
+    }
+  }
   fs.writeFileSync(audioFile, JSON.stringify(audio, null, 2));
 }
 
@@ -284,15 +375,16 @@ async function renderScene(styleId, scene, lang, sec, voice) {
   const chat = styleId === 'chat';
   const title = chat ? (lang === 'en' ? 'Trending' : 'Xu hướng') : scene.title;
   const body = chat ? [scene.title, ...scene.lines] : scene.lines;
-  const defer = sec != null && Math.abs(sec - SCENE_SEC) > 0.01;
+  const factory = scene.sec != null;
+  const defer = sec != null && (factory || Math.abs(sec - SCENE_SEC) > 0.01);
   const out = await runLumreels(['make', '--starter', styleId, '--title', safe(title), '--lines', body.map(safe).join('|'),
     '--cta', safe(scene.cta), '--lang', lang === 'en' ? 'en' : 'vi',
     ...(voice && voice !== 'auto' ? ['--voice', voice] : []), ...(defer ? ['--no-render'] : []), '--json']);
   const job = JSON.parse(out);
   if (job.status !== (defer ? 'queued' : 'done')) throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
   const dir = path.join(STUDIO, 'jobs', job.id);
-  if (Math.abs(sec - job.durationS) > 0.01) {
-    stretchScene(dir, sec);
+  if (factory || Math.abs(sec - job.durationS) > 0.01) {
+    stretchScene(dir, sec, factory);
     const again = JSON.parse(await runLumreels(['render', job.id, '--json']));
     if (again.status !== 'done') throw new Error(`lumreels render ${job.id}: ${again.status} ${again.error || ''}`);
   }
@@ -310,7 +402,7 @@ async function renderVariant(styleId, v) {
   const sceneStyles = scenes.map((_, i) => pool[(start + i) % pool.length]);
   const files = [];
   for (let i = 0; i < scenes.length; i++) {
-    files.push(await renderScene(sceneStyles[i], scenes[i], v.lang, sec, v.voice));
+    files.push(await renderScene(sceneStyles[i], scenes[i], v.lang, scenes[i].sec ?? sec, v.voice));
   }
   if (files.length === 1) return { jobId: path.basename(path.dirname(files[0])), mp4: files[0], styles: sceneStyles };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-variant-'));
@@ -327,4 +419,4 @@ async function renderVariant(styleId, v) {
   }
 }
 
-module.exports = { makeVariant, renderVariant, renderScene, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };
+module.exports = { SCENE_CAPS, makeVariant, renderVariant, renderScene, stretchScene, buildHook, slotOf, completeTemplate, PLATFORMS };
