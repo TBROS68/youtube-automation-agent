@@ -59,6 +59,14 @@ function trimPhrase(words) {
 // Returns null when no clean phrase is found; the hook is then a generic niche hook without a slot.
 function slotOf(idea) {
   let topic = clean(idea.topic).replace(/^#/, '').replace(/\s*\([^)]*\)\s*$/, '');
+  // Leading news tags and emoji are not part of the subject: "BREAKING 🚨 Bitcoin..." -> "Bitcoin...".
+  const prefix = /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]+|[#\[(]?(?:BREAKING NEWS|BREAKING|JUST IN|JUST NOW|LATEST|NEWS|UPDATE|ALERT|URGENT|EXCLUSIVE|TRENDING|WATCH|HOT|NEW|TIN NÓNG|TIN HOT|TIN MỚI|KHẨN|MỚI NHẤT)[\])]?(?=$|[\s:!,.|\-–—]))[\s:!,.|\-–—]*/u;
+  let removed = false;
+  for (let m; (m = prefix.exec(topic)) && m[0]; ) {
+    topic = topic.slice(m[0].length);
+    removed = true;
+  }
+  if (removed) topic = topic.replace(/^#/, '').trim();
   if (!topic) return null;
   const ticker = /^\$[A-Za-z][A-Za-z0-9]{1,9}\b/.exec(topic);
   if (ticker) return ticker[0];
