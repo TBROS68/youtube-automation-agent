@@ -45,22 +45,28 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
   const learned = plan && metricCount.c > 0 ? plan.picks : null;
   const basedOnFakeData = Boolean(learned && (plan.fake || (fakeIdeaStats && fakeIdeaStats.fake && ideaScore.size)));
 
+  // Ideas skipped before render by earlier versions are now dropped for every account in the niche.
+  await repo.db.run(
+    "UPDATE ideas SET status = 'dropped' WHERE nicheId = ? AND status <> 'dropped' AND id IN (SELECT ideaId FROM videos WHERE ideaId IS NOT NULL AND status = 'failed' AND error LIKE 'skipped before render:%')",
+    [niche.id]);
+
   const made = [];
+  let reason = null;
   for (let i = 0; i < n; i++) {
     const mine = await repo.listVideos({ accountId });
     const usedIdeas = new Set(mine.map(v => v.ideaId).filter(Boolean));
-    // An idea skipped before render is not retried for this account.
-    const skipped = new Set(mine.filter(v => v.status === 'failed' && String(v.error || '').startsWith('skipped before render:')).map(v => v.ideaId));
-    const available = (await listIdeas(repo, { nicheId: niche.id })).filter(x => x.status !== 'dropped');
-    const ideas = available.filter(x => !skipped.has(x.id));
+    const allIdeas = await listIdeas(repo, { nicheId: niche.id });
+    const ideas = allIdeas.filter(x => x.status !== 'dropped');
     // Best scored idea this account has not used yet; when all are used, reuse by rotation.
     let fresh = ideas.filter(x => !usedIdeas.has(x.id));
     // Ideas that already did well (by their posted videos) go first when learning.
     if (learned && ideaScore.size) fresh = [...fresh].sort((a, b) => (ideaScore.get(b.id) ?? -1) - (ideaScore.get(a.id) ?? -1));
     const idea = fresh[0] || ideas[mine.length % Math.max(1, ideas.length)];
     if (!idea) {
-      if (available.some(x => skipped.has(x.id))) break;
-      throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
+      if (!allIdeas.length) throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
+      reason = `no usable ideas for niche ${niche.id}: all ${allIdeas.length} ideas were dropped; collect more ideas`;
+      console.warn('[batch] ' + accountId + ': ' + reason);
+      break;
     }
     const k = mine.length;
     const hook = learned
@@ -81,7 +87,7 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     if (v.skip) {
       transition(video, 'failed');
       made.push(await repo.updateVideo(video.id, { status: video.status, error: 'skipped before render: ' + v.skip }));
-      await repo.db.run("UPDATE ideas SET status = 'used' WHERE id = ? AND status <> 'dropped'", [idea.id]);
+      await repo.db.run("UPDATE ideas SET status = 'dropped' WHERE id = ?", [idea.id]);
       // Fill the same slot with another idea, if one remains.
       i--;
       continue;
@@ -104,7 +110,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     }
     made.push(video);
   }
-  return basedOnFakeData ? made.map(v => ({ ...v, basedOnFakeData: true })) : made;
+  const result = basedOnFakeData ? made.map(v => ({ ...v, basedOnFakeData: true })) : made;
+  if (reason) result.reason = reason;
+  return result;
 }
 
 module.exports = { generateBatch, probeDuration };

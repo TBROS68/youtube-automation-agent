@@ -31,11 +31,13 @@ test('worker logs a skipped idea once, marks it used and does not retry it', asy
     const videos = await h.repo.listVideos({ accountId: h.a.id });
     assert.equal(videos.length, 1);
     assert.equal(videos[0].status, 'failed');
-    assert.equal((await h.db.get('SELECT status FROM ideas WHERE id = ?', [h.saved[0].id])).status, 'used');
+    assert.equal((await h.db.get('SELECT status FROM ideas WHERE id = ?', [h.saved[0].id])).status, 'dropped');
     const skipped = logs.filter(l => l.includes('skipped before render'));
     assert.equal(skipped.length, 1, logs.join('\n'));
     assert.ok(skipped[0].includes(h.saved[0].id) && skipped[0].includes('no body content'));
-    assert.deepEqual(await generateBatch(h.repo, h.a.id, 2), []);
+    const again = await generateBatch(h.repo, h.a.id, 2);
+    assert.equal(again.length, 0);
+    assert.match(again.reason, /no usable ideas for niche crypto-defi/);
   } finally { await h.close(); }
 });
 

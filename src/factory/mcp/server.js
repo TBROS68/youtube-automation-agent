@@ -80,7 +80,10 @@ async function main() {
 
   tool('generate_batch', 'Make n videos for an account from saved ideas and niche hooks (renders with lumreels).',
     { accountId: z.string(), n: z.number().int().min(1).max(10).default(1) },
-    ({ accountId, n }) => generateBatch(repo, accountId, n ?? 1));
+    async ({ accountId, n }) => {
+      const videos = await generateBatch(repo, accountId, n ?? 1);
+      return videos.reason ? { videos, reason: videos.reason } : videos;
+    });
 
   tool('list_pending', 'Videos waiting for manual approval.', {}, () => approval.queue(repo));
 
