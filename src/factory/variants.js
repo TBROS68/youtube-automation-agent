@@ -33,7 +33,7 @@ function cutWords(s, n) {
   return out;
 }
 
-const LEAD = new Set(['a', 'an', 'the', 'this', 'that', 'these', 'those', 'new', 'how', 'why', 'what', '3', '5']);
+const LEAD = new Set(['a', 'an', 'the', 'this', 'that', 'these', 'those', 'how', 'why', 'what', '3', '5']);
 // Words that end the subject noun phrase of an English headline: verbs, clause words, "now".
 const STOP = new Set(['now', 'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'can', 'could', 'will', 'would',
   'may', 'might', 'should', 'do', 'does', 'did', 'that', 'which', 'who', 'why', 'how', 'when', 'you', 'we', 'they', 'it',
@@ -60,11 +60,27 @@ function trimPhrase(words) {
 function slotOf(idea) {
   let topic = clean(idea.topic).replace(/^#/, '').replace(/\s*\([^)]*\)\s*$/, '');
   // Leading news tags and emoji are not part of the subject: "BREAKING 🚨 Bitcoin..." -> "Bitcoin...".
-  const prefix = /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]+|[#\[(]?(?:BREAKING NEWS|BREAKING|JUST IN|JUST NOW|LATEST|NEWS|UPDATE|ALERT|URGENT|EXCLUSIVE|TRENDING|WATCH|HOT|NEW|TIN NÓNG|TIN HOT|TIN MỚI|KHẨN|MỚI NHẤT)[\])]?(?=$|[\s:!,.|\-–—]))[\s:!,.|\-–—]*/u;
+  // Ambiguous words are tags only when separated by punctuation: "NEW: Bitcoin", but keep "NEW YORK".
+  const tags = 'breaking news|breaking|just in|just now|latest|news|update|alert|urgent|exclusive|trending|watch|hot|new|tin nóng|tin hot|tin mới|khẩn|mới nhất';
+  const bareTags = 'breaking news|breaking|just in|just now|tin nóng|tin hot|tin mới';
+  const prefixes = [
+    /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]+|[\s]+)[\s:!,.|\-–—]*/u,
+    new RegExp('^#?(?:' + tags + ')(?:\\s*[:|–—]\\s*|\\s+-\\s*|-(?=\\s)|-(?=$))', 'iu'),
+    new RegExp('^(?:\\[(?:' + tags + ')\\]|\\((?:' + tags + ')\\))[\\s:|\\-–—]*', 'iu'),
+    new RegExp('^#?(?:' + bareTags + ')(?=$|[\\s!.,])[\\s!.,]*', 'iu'),
+    new RegExp('^(?:' + tags + ')$', 'iu')
+  ];
   let removed = false;
-  for (let m; (m = prefix.exec(topic)) && m[0]; ) {
-    topic = topic.slice(m[0].length);
-    removed = true;
+  for (let changed = true; changed && topic; ) {
+    changed = false;
+    for (const prefix of prefixes) {
+      const m = prefix.exec(topic);
+      if (m && m[0]) {
+        topic = topic.slice(m[0].length);
+        changed = removed = true;
+        break;
+      }
+    }
   }
   if (removed) topic = topic.replace(/^#/, '').trim();
   if (!topic) return null;
