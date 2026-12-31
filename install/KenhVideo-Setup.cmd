@@ -130,6 +130,21 @@ function Install-App {
     # npm có thể tự sửa file này, làm git không cập nhật được
     Invoke-Logged $git @('-C', $InstallDir, 'checkout', '--', 'package-lock.json', 'studio/package-lock.json') | Out-Null
     $code = Invoke-Logged $git @('-C', $InstallDir, 'fetch', 'origin', $Branch)
+    if ($code -eq 0) {
+      $head = [IO.File]::ReadAllText((Join-Path $InstallDir '.git\HEAD')).Trim()
+      if ($head -cne "ref: refs/heads/$Branch") {
+        # Chuyển sang nhánh được yêu cầu, không bỏ các commit riêng trong máy
+        $code = Invoke-Logged $git @('-C', $InstallDir, 'merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD')
+        if ($code -eq 0) {
+          if ((Invoke-Logged $git @('-C', $InstallDir, 'show-ref', '--verify', '--quiet', "refs/heads/$Branch")) -eq 0) {
+            $code = Invoke-Logged $git @('-C', $InstallDir, 'merge-base', '--is-ancestor', "refs/heads/$Branch", 'FETCH_HEAD')
+            if ($code -eq 0) { $code = Invoke-Logged $git @('-C', $InstallDir, 'checkout', $Branch, '--') }
+          } else {
+            $code = Invoke-Logged $git @('-C', $InstallDir, 'checkout', '-b', $Branch, 'FETCH_HEAD')
+          }
+        }
+      }
+    }
     if ($code -eq 0) { $code = Invoke-Logged $git @('-C', $InstallDir, 'merge', '--ff-only', 'FETCH_HEAD') }
     if ($code -ne 0) { throw 'Không cập nhật được: mất mạng, hoặc mã trong thư mục cài đã bị sửa.' }
     Write-Ok 'Đã cập nhật'

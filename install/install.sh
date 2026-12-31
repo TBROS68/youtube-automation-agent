@@ -72,7 +72,7 @@ main() {
   if [ -d "$dir/.git" ]; then
     # npm có thể tự sửa file này, làm git không cập nhật được
     run git -C "$dir" checkout -- package-lock.json studio/package-lock.json
-    run git -C "$dir" fetch origin "$branch" && run git -C "$dir" merge --ff-only FETCH_HEAD \
+    update_app "$dir" "$branch" \
       || die 'Không cập nhật được: mất mạng, hoặc mã trong thư mục cài đã bị sửa.'
     ok 'Đã cập nhật'
   else
@@ -205,6 +205,23 @@ install_voice() {
   if run "$venv/bin/python" -m pip install --upgrade vieneu; then ok 'Giọng VieNeu (đọc trên máy) và edge-tts'
   else note 'Chỉ cài được giọng edge-tts, cần mạng khi đọc.'; fi
   run node "$2/scripts/set-env.js" LUMREELS_PYTHON "$venv/bin/python"
+}
+
+update_app() {
+  local dir="$1" branch="$2" current
+  run git -C "$dir" fetch origin "$branch" || return 1
+  current="$(git -C "$dir" branch --show-current)"
+  if [ "$current" != "$branch" ]; then
+    # Chuyển sang nhánh được yêu cầu, không bỏ các commit riêng trong máy
+    run git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD || return 1
+    if git -C "$dir" show-ref --verify --quiet "refs/heads/$branch"; then
+      run git -C "$dir" merge-base --is-ancestor "refs/heads/$branch" FETCH_HEAD || return 1
+      run git -C "$dir" checkout "$branch" -- || return 1
+    else
+      run git -C "$dir" checkout -b "$branch" FETCH_HEAD || return 1
+    fi
+  fi
+  run git -C "$dir" merge --ff-only FETCH_HEAD
 }
 
 create_launcher() {
