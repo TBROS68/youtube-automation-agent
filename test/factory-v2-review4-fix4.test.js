@@ -39,7 +39,9 @@ test('wrapped sentence renders as a single bullet in poster, terminal and chat',
         '--no-render', '--json'], { encoding: 'utf8' }));
       const dir = path.dirname(path.dirname(job.paths.sceneHtml));
       try {
-        stretchScene(dir, s.sec, true, { chat, title: s.title, text: s.text });
+        stretchScene(dir, s.sec, true, { chat, title: s.title, text: s.text }, style);
+        const audio = JSON.parse(fs.readFileSync(path.join(dir, 'scene', 'audio.json'), 'utf8'));
+        for (const fx of audio.sfx) assert.ok(Number.isFinite(fx.t) && fx.t >= 0 && fx.t <= s.sec, style + ' audio: ' + JSON.stringify(fx));
         const html = fs.readFileSync(job.paths.sceneHtml, 'utf8');
         const d = JSON.parse(/<script id="lr-data" type="application\/json">(.*?)<\/script>/s.exec(html)[1]);
         assert.deepEqual(d.lines, chat ? [s.title, text] : [text], style);

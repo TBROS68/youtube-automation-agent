@@ -346,7 +346,7 @@ function runLumreels(args) {
 }
 
 // Scale a starter scene from its 10 s timeline to `sec` seconds: text timings, composition and sfx.
-function stretchScene(jobDir, sec, factory = false, joined = null) {
+function stretchScene(jobDir, sec, factory = false, joined = null, styleId = null) {
   const file = path.join(jobDir, 'scene', 'index.html');
   let html = fs.readFileSync(file, 'utf8');
   const m = /(<script id="lr-data" type="application\/json">)(.*?)(<\/script>)/s.exec(html);
@@ -358,7 +358,6 @@ function stretchScene(jobDir, sec, factory = false, joined = null) {
   for (const key of ['title', 'cta', 'gap']) data.times[key] = r(data.times[key]);
   data.times.lines = data.times.lines.map(r);
   data.times.duration = sec;
-  const scaled = { ...data.times, lines: [...data.times.lines] };
   if (factory) {
     // All text appears early, leaving most of the scene to read it before the CTA.
     const span = Math.min(sec * 0.22, 1.6);
@@ -380,18 +379,21 @@ function stretchScene(jobDir, sec, factory = false, joined = null) {
   fs.writeFileSync(file, html);
   const audioFile = path.join(jobDir, 'scene', 'audio.json');
   const audio = JSON.parse(fs.readFileSync(audioFile, 'utf8'));
-  for (const s of audio.sfx || []) {
-    const old = r(s.t);
-    s.t = old;
-    if (!factory) continue;
-    const i = scaled.lines.indexOf(old);
-    if (old === scaled.title) s.t = data.times.title;
-    else if (i >= 0) s.t = data.times.lines[i];
-    else if (s.name === 'typing') {
-      // Chat typing indicator precedes its message.
-      const j = scaled.lines.findIndex(t => Math.abs(t - old - 0.7 * k) < 0.05);
-      if (j >= 0) s.t = Math.max(0, round(data.times.lines[j] - Math.min(0.3, data.times.lines[j])));
-    }
+  if (factory && styleId) {
+    // Rebuild sound effects from the final visual timeline, matching studio/generator/starters.mjs.
+    const S = require(path.join(STUDIO, 'starters', 'starters.json')).find(x => x.id === styleId).sfx;
+    const T = data.times;
+    const sfx = [];
+    if (S.title) sfx.push({ t: T.title, name: S.title, gain: -8 });
+    T.lines.forEach((t, i) => {
+      if (S.linePre) sfx.push({ t: Math.max(0, round(t - S.linePreLead)), name: S.linePre, gain: -14 });
+      sfx.push({ t, name: S.line, gain: i === T.lines.length - 1 ? -7 : -10 });
+    });
+    if (S.ctaRiser) sfx.push({ t: Math.max(0, round(T.cta - 1.5)), name: 'riser', gain: -12 });
+    sfx.push({ t: T.cta, name: S.cta, gain: -5 });
+    audio.sfx = sfx.sort((x, y) => x.t - y.t);
+  } else {
+    for (const s of audio.sfx || []) s.t = r(s.t);
   }
   fs.writeFileSync(audioFile, JSON.stringify(audio, null, 2));
 }
@@ -415,7 +417,7 @@ async function renderScene(styleId, scene, lang, sec, voice) {
   if (factory || Math.abs(sec - job.durationS) > 0.01) {
     const joined = factory && scene.text && scene.lines.length > 1
       ? { chat, title: safe(scene.title), text: safe(scene.text) } : null;
-    stretchScene(dir, sec, factory, joined);
+    stretchScene(dir, sec, factory, joined, styleId);
     const again = JSON.parse(await runLumreels(['render', job.id, '--json']));
     if (again.status !== 'done') throw new Error(`lumreels render ${job.id}: ${again.status} ${again.error || ''}`);
   }
