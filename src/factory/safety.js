@@ -45,7 +45,10 @@ const PATTERNS = [
 ];
 
 function findPatterns(text) {
-  const hay = patternText(text);
+  // Unaccented "dung lai" means "dừng lại" (stop), not a profit. Keep an explicit "lãi" blocked.
+  const raw = String(text || '').normalize('NFC').toLowerCase()
+    .replace(/(?<![\p{L}\p{N}])(dung|quay|tro|lap|giu) lai(?=[^\p{L}\p{N}]|$)/gu, '$1 _');
+  const hay = patternText(raw);
   return PATTERNS.filter(([, re]) => re.test(hay)).map(([name]) => name);
 }
 
