@@ -45,6 +45,7 @@
   const V = VideoScene;
   const $ = (id) => document.getElementById(id);
   const pts = [];
+  let hideStamp = false;
   const BOTTOM = 1340; // khối chữ không được đè băng đỏ
 
   function fit(el, max, min, maxH) {
@@ -63,6 +64,10 @@
       set();
     }
     fit($('bandT'), 70, 40, 160);
+    // Ẩn huy hiệu vàng nếu chữ chạm vùng của nó, kể cả lúc huy hiệu phóng to 1,8 lần khi xuất hiện.
+    const stamp = $('stamp');
+    const stampTop = stamp.offsetTop + stamp.offsetHeight / 2 - stamp.offsetHeight * 1.8 / 2;
+    hideStamp = $('content').offsetTop + $('content').scrollHeight >= stampTop;
   }
   VideoScene.define({
     duration: 10, fps: 30, width: 1080, height: 1920,
@@ -108,7 +113,7 @@
       $('band').style.transform = `rotate(${-4 * de}deg) scaleX(${0.2 + 0.8 * V.ease.outCubic(d)})`;
       $('bandT').style.opacity = V.ease.outCubic(V.prog(t, T.cta + 0.2, 0.3));
       const s = V.prog(t, T.cta + 0.25, 0.3);
-      $('stamp').style.opacity = s > 0 ? 1 : 0;
+      $('stamp').style.opacity = s > 0 && !hideStamp ? 1 : 0;
       $('stamp').style.transform = `scale(${s > 0 ? 1.8 - 0.8 * V.ease.outCubic(s) : 1.8}) rotate(${t * 20}deg)`;
     },
   });
