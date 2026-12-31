@@ -127,7 +127,12 @@ async function tick(repo, { now = new Date(), generate = generateForAccount, sto
         // Accounts with a niche get videos from saved ideas; others keep the v1 templates.
         if (account.nicheId && generate === generateForAccount) {
           try {
-            await require('./batch').generateBatch(repo, account.id, want);
+            const generated = await require('./batch').generateBatch(repo, account.id, want);
+            for (const v of generated) {
+              if (v.status === 'failed' && String(v.error || '').startsWith('skipped before render:')) {
+                console.warn('[worker] ' + account.id + ': idea ' + v.ideaId + ': ' + v.error);
+              }
+            }
           } catch (err) {
             console.warn('[worker] ' + account.id + ': ' + err.message);
           }

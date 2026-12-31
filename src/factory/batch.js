@@ -49,13 +49,19 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
   for (let i = 0; i < n; i++) {
     const mine = await repo.listVideos({ accountId });
     const usedIdeas = new Set(mine.map(v => v.ideaId).filter(Boolean));
-    const ideas = (await listIdeas(repo, { nicheId: niche.id })).filter(x => x.status !== 'dropped');
+    // An idea skipped before render is not retried for this account.
+    const skipped = new Set(mine.filter(v => v.status === 'failed' && String(v.error || '').startsWith('skipped before render:')).map(v => v.ideaId));
+    const available = (await listIdeas(repo, { nicheId: niche.id })).filter(x => x.status !== 'dropped');
+    const ideas = available.filter(x => !skipped.has(x.id));
     // Best scored idea this account has not used yet; when all are used, reuse by rotation.
     let fresh = ideas.filter(x => !usedIdeas.has(x.id));
     // Ideas that already did well (by their posted videos) go first when learning.
     if (learned && ideaScore.size) fresh = [...fresh].sort((a, b) => (ideaScore.get(b.id) ?? -1) - (ideaScore.get(a.id) ?? -1));
     const idea = fresh[0] || ideas[mine.length % Math.max(1, ideas.length)];
-    if (!idea) throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
+    if (!idea) {
+      if (available.some(x => skipped.has(x.id))) break;
+      throw new Error(`no ideas for niche ${niche.id}: collect ideas first`);
+    }
     const k = mine.length;
     const hook = learned
       ? { hookId: learned[i].hookId, template: niche.hookTemplates[Number(learned[i].hookId.split(':').pop())] || '{topic}' }
@@ -75,6 +81,9 @@ async function generateBatch(repo, accountId, n, { render = renderVariant, prefe
     if (v.skip) {
       transition(video, 'failed');
       made.push(await repo.updateVideo(video.id, { status: video.status, error: 'skipped before render: ' + v.skip }));
+      await repo.db.run("UPDATE ideas SET status = 'used' WHERE id = ? AND status <> 'dropped'", [idea.id]);
+      // Fill the same slot with another idea, if one remains.
+      i--;
       continue;
     }
     let r;
