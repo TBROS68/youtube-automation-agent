@@ -38,9 +38,9 @@ test('batch renders each scene once at its final length and removes temp folders
     const renders = studio.calls.filter(c => (c.cmd === 'make' && !c.deferred) || c.cmd === 'render')
       .map(c => ({ ...c, duration: c.cmd === 'make' ? 10 : c.duration }));
     assert.equal(renders.length, variant.scenes.length, JSON.stringify(studio.calls.map(c => c.cmd)));
-    for (const r of renders) {
+    for (const [i, r] of renders.entries()) {
       assert.ok(r.cmd === 'render' || r.cmd === 'make');
-      assert.equal(r.duration, Math.round(variant.targetSec / variant.scenes.length * 100) / 100);
+      assert.equal(r.duration, variant.scenes[i].sec);
     }
     assert.deepEqual(left(), []);
 

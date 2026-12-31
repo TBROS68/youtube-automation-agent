@@ -217,12 +217,23 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   const attribution = sourceLine(idea);
 
   // One group per sentence: a sentence goes into the video whole or not at all.
+  const displayText = new Map();
   const groups = [];
   for (const sentence of sentences(sourceText(idea).text)) {
     if (sentence === hook) continue;
     const wrapped = wrapLines(sentence, LIMITS.line);
     const group = [];
-    for (let i = 0; i < wrapped.length; i += MAX_BEAT_LINES) group.push(wrapped.slice(i, i + MAX_BEAT_LINES));
+    let pos = 0;
+    for (let i = 0; i < wrapped.length; i += MAX_BEAT_LINES) {
+      const part = wrapped.slice(i, i + MAX_BEAT_LINES);
+      // Keep the exact text, including words longer than one wrapped line.
+      while (sentence[pos] === ' ') pos++;
+      const begin = pos;
+      let need = part.join('').replace(/ /g, '').length;
+      while (pos < sentence.length && need > 0) { if (sentence[pos] !== ' ') need--; pos++; }
+      displayText.set(part, sentence.slice(begin, pos));
+      group.push(part);
+    }
     groups.push(group);
   }
   // Body quoted as-is from a non-Vietnamese source post: say so on screen.
@@ -232,7 +243,10 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
     if (!body.length) return [];
     const out = [quoted ? ['(trích bài gốc)'] : body[0], ...body, body[body.length - 1]]
       .map((b, i, a) => ({ title: hook, lines: b, cta: i === a.length - 1 ? endCta : follow }));
-    for (const s of out) s.minSec = minSceneSec(s);
+    for (const s of out) {
+      s.minSec = minSceneSec(s);
+      s.text = displayText.get(s.lines) || s.lines.join(' ');
+    }
     if (quoted) out[0].minSec = minSceneSec({ lines: [hook] });
     return out;
   };
@@ -257,14 +271,16 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
   }
   const shown = [...chosen];
   // Not enough beats for the platform minimum: show the content again (a second pass), whole sentences only, never filler.
-  for (let i = 0; chosen.length && build(bodyOf(shown)).length < minScenes; i++) {
+  const limitOf = (scenes, i) => quoted && i === 0 ? Math.max(5, scenes[0].minSec) : maxScene;
+  const capacityOf = scenes => sum(scenes.map((s, i) => limitOf(scenes, i)));
+  for (let i = 0; chosen.length && capacityOf(build(bodyOf(shown))) < min && i <= 100; i++) {
     shown.push(chosen[i % chosen.length]);
-    if (i > 100) break;
   }
   const beats = build(bodyOf(shown));
+  const limits = beats.map((s, i) => limitOf(beats, i));
   const lines = bodyOf(shown).flat();
   const required = round(sum(beats.map(s => s.minSec)));
-  const capacity = beats.length * maxScene;
+  const capacity = capacityOf(beats);
   let targetSec = Math.min(mid, max, Math.floor(capacity));
   if (required > targetSec) targetSec = Math.min(max, Math.ceil(required));
 
@@ -273,12 +289,12 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
     const times = beats.map(s => s.minSec);
     let rest = Math.max(0, targetSec - required);
     for (let n = 0; n < 20 && rest > 0.001; n++) {
-      const active = times.map((t, i) => i).filter(i => times[i] < maxScene - 0.001);
+      const active = times.map((t, i) => i).filter(i => times[i] < limits[i] - 0.001);
       if (!active.length) break;
       const weight = sum(active.map(i => beats[i].minSec));
       let used = 0;
       for (const i of active) {
-        const add = Math.min(maxScene - times[i], rest * beats[i].minSec / weight);
+        const add = Math.min(limits[i] - times[i], rest * beats[i].minSec / weight);
         times[i] += add;
         used += add;
       }
@@ -287,13 +303,13 @@ function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
     // Tenths of a second are whole frames at 30 fps.
     let total = 0;
     beats.forEach((s, i) => {
-      s.sec = Math.min(maxScene, Math.max(s.minSec, Math.floor(times[i] * 10 + 1e-6) / 10));
+      s.sec = Math.min(limits[i], Math.max(s.minSec, Math.floor(times[i] * 10 + 1e-6) / 10));
       total += Math.round(s.sec * 10);
     });
     let left = Math.round(targetSec * 10) - total;
     for (let n = 0; left > 0 && n < 1000; n++) {
       const s = beats[n % beats.length];
-      if (s.sec < maxScene - 0.001) { s.sec = round(s.sec + 0.1); left--; }
+      if (s.sec < limits[n % beats.length] - 0.001) { s.sec = round(s.sec + 0.1); left--; }
     }
   }
 
@@ -322,7 +338,7 @@ function runLumreels(args) {
 }
 
 // Scale a starter scene from its 10 s timeline to `sec` seconds: text timings, composition and sfx.
-function stretchScene(jobDir, sec, factory = false) {
+function stretchScene(jobDir, sec, factory = false, joined = null) {
   const file = path.join(jobDir, 'scene', 'index.html');
   let html = fs.readFileSync(file, 'utf8');
   const m = /(<script id="lr-data" type="application\/json">)(.*?)(<\/script>)/s.exec(html);
@@ -345,6 +361,11 @@ function stretchScene(jobDir, sec, factory = false) {
     data.times.lines = data.times.lines.map((t, i) => Math.min(t, round(first + i * gap)));
     data.times.gap = Math.min(data.times.gap, round(gap));
     data.early = true;
+  }
+  if (joined) {
+    // One sentence is one bullet or bubble; the template wraps it visually.
+    data.lines = joined.chat ? [joined.title, joined.text] : [joined.text];
+    data.times.lines = data.times.lines.slice(0, data.lines.length);
   }
   html = html.slice(0, m.index + m[1].length) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(m.index + m[1].length + m[2].length);
   html = html.replace(/data-duration="[\d.]+"/, `data-duration="${sec}"`).replace(/duration: [\d.]+, fps/, `duration: ${sec}, fps`);
@@ -384,7 +405,9 @@ async function renderScene(styleId, scene, lang, sec, voice) {
   if (job.status !== (defer ? 'queued' : 'done')) throw new Error(`lumreels job ${job.id}: ${job.status} ${job.error || ''}`);
   const dir = path.join(STUDIO, 'jobs', job.id);
   if (factory || Math.abs(sec - job.durationS) > 0.01) {
-    stretchScene(dir, sec, factory);
+    const joined = factory && scene.text && scene.lines.length > 1
+      ? { chat, title: safe(scene.title), text: safe(scene.text) } : null;
+    stretchScene(dir, sec, factory, joined);
     const again = JSON.parse(await runLumreels(['render', job.id, '--json']));
     if (again.status !== 'done') throw new Error(`lumreels render ${job.id}: ${again.status} ${again.error || ''}`);
   }
