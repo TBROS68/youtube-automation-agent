@@ -206,9 +206,13 @@ const SCENE_CAPS = { instagram: 6, x: 7, youtube: 8, tiktok: 10 }; // total scen
 const round = x => Math.round(x * 100) / 100;
 const sum = a => a.reduce((x, y) => x + y, 0);
 
-// 3 s base reading time plus 1/30 s per character.
+// Factory scenes: all text is fully shown within 0.8 s; reading is 0.5 s plus 1/15 s per character,
+// followed by at least 1 s for the CTA.
+const APPEAR_SEC = 0.8;
+const CTA_SEC = 1;
+const readingSec = text => 0.5 + len(text) / 15;
 function minSceneSec(scene) {
-  return Math.ceil((3 + len(scene.lines.join(' ')) / 30) * 10 - 1e-9) / 10;
+  return Math.ceil((APPEAR_SEC + readingSec(scene.lines.join(' ')) + CTA_SEC) * 10 - 1e-9) / 10;
 }
 
 function makeVariant(idea, niche, platform, { lang = niche.lang } = {}) {
@@ -346,7 +350,7 @@ function runLumreels(args) {
 }
 
 // Scale a starter scene from its 10 s timeline to `sec` seconds: text timings, composition and sfx.
-function stretchScene(jobDir, sec, factory = false, joined = null, styleId = null) {
+function stretchScene(jobDir, sec, factory = false, joined = null, styleId = null, reading = null) {
   const file = path.join(jobDir, 'scene', 'index.html');
   let html = fs.readFileSync(file, 'utf8');
   const m = /(<script id="lr-data" type="application\/json">)(.*?)(<\/script>)/s.exec(html);
@@ -360,11 +364,11 @@ function stretchScene(jobDir, sec, factory = false, joined = null, styleId = nul
   data.times.duration = sec;
   if (factory) {
     // All text appears early, leaving most of the scene to read it before the CTA.
-    const span = Math.min(sec * 0.22, 1.6);
+    const span = Math.min(sec * 0.22, 0.4);
     const n = data.times.lines.length;
-    const first = n ? span * 0.35 : 0;
+    const first = n ? span * 0.5 : 0;
     const gap = n > 1 ? (span - first) / (n - 1) : 0;
-    data.times.title = Math.min(data.times.title, round(sec * 0.02));
+    data.times.title = 0;
     data.times.lines = data.times.lines.map((t, i) => Math.min(t, round(first + i * gap)));
     data.times.gap = Math.min(data.times.gap, round(gap));
     data.early = true;
@@ -373,6 +377,11 @@ function stretchScene(jobDir, sec, factory = false, joined = null, styleId = nul
     // One sentence is one bullet or bubble; the template wraps it visually.
     data.lines = joined.chat ? [joined.title, joined.text] : [joined.text];
     data.times.lines = data.times.lines.slice(0, data.lines.length);
+  }
+  if (factory && reading != null) {
+    // Delay the CTA when necessary so the full reading time happens after the text is fully shown.
+    const readUntil = Math.ceil((APPEAR_SEC + reading) * 100 - 1e-9) / 100;
+    data.times.cta = Math.min(Math.max(data.times.cta, readUntil), round(sec - CTA_SEC));
   }
   html = html.slice(0, m.index + m[1].length) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(m.index + m[1].length + m[2].length);
   html = html.replace(/data-duration="[\d.]+"/, `data-duration="${sec}"`).replace(/duration: [\d.]+, fps/, `duration: ${sec}, fps`);
@@ -417,7 +426,10 @@ async function renderScene(styleId, scene, lang, sec, voice) {
   if (factory || Math.abs(sec - job.durationS) > 0.01) {
     const joined = factory && scene.text && scene.lines.length > 1
       ? { chat, title: safe(scene.title), text: safe(scene.text) } : null;
-    stretchScene(dir, sec, factory, joined, styleId);
+    const readText = factory
+      ? (scene.lines.length === 1 && scene.lines[0] === '(trích bài gốc)' ? scene.title : scene.lines.join(' '))
+      : null;
+    stretchScene(dir, sec, factory, joined, styleId, readText == null ? null : readingSec(readText));
     const again = JSON.parse(await runLumreels(['render', job.id, '--json']));
     if (again.status !== 'done') throw new Error(`lumreels render ${job.id}: ${again.status} ${again.error || ''}`);
   }

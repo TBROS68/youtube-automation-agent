@@ -94,7 +94,7 @@
       $('tri').style.transform = `translateY(${(1 - c) * 420}px) rotate(${Math.sin(t * 0.5) * 4}deg)`;
       $('beam').style.width = (V.ease.outExpo(V.prog(t, T.title - 0.1, 0.6)) * 640) + 'px';
       // tít: mở từ trái sang
-      const k = V.ease.outCubic(V.prog(t, T.title, 0.7));
+      const k = V.ease.outCubic(V.prog(t, T.title, D.early ? 0.5 : 0.7));
       $('title').style.clipPath = `inset(-20% ${(1 - k) * 100}% -20% 0)`;
       $('title').style.transform = `translateX(${(1 - k) * -40}px)`;
       // các ý trượt vào
